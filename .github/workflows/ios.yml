@@ -18,7 +18,8 @@ concurrency:
 
 jobs:
   testflight:
-    runs-on: macos-latest
+    # Intel Mac: az arm64 (M) gépeknél gyakori a kapacitáshiány, a job sorban áll, majd megszakad.
+    runs-on: macos-15-intel
     timeout-minutes: 60
     env:
       BUNDLE_ID: hu.flottafuvar.sofor
