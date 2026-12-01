@@ -66,7 +66,11 @@ jobs:
         run: |
           pipx install codemagic-cli-tools
           keychain initialize
-          app-store-connect fetch-signing-files "$BUNDLE_ID" --type IOS_APP_STORE --create
+          # Pontos egyezés: előtag szerint az éles azonosítóra a „.teszt” is illeszkedne.
+          if ! app-store-connect bundle-ids list --bundle-id-identifier "$BUNDLE_ID" --strict-match-identifier --platform IOS --json | grep -q '"identifier"'; then
+            app-store-connect bundle-ids create "$BUNDLE_ID" --name "$(echo "$BUNDLE_ID" | tr '.' ' ')" --platform IOS
+          fi
+          app-store-connect fetch-signing-files "$BUNDLE_ID" --type IOS_APP_STORE --strict-match-identifier --create
           keychain add-certificates
           xcode-project use-profiles
       - name: IPA
