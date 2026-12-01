@@ -29,8 +29,9 @@ concurrency:
 
 jobs:
   testflight:
-    # Intel Mac: az arm64 (M) gépeknél gyakori a kapacitáshiány, a job sorban áll, majd megszakad.
-    runs-on: macos-15-intel
+    # Xcode 27 / iOS 27 SDK: 2027 áprilistól az App Store Connect csak ezzel fogad buildet (ITMS-90725).
+    # Ez a kép csak arm64 Mac gépen fut (az Intel macos-15-intel legfeljebb Xcode 26.x-et ad).
+    runs-on: xcode-27
     timeout-minutes: 60
     env:
       BUNDLE_ID: ${{ inputs.kornyezet == 'teszt' && 'hu.flottafuvar.sofor.teszt' || 'hu.flottafuvar.sofor' }}
