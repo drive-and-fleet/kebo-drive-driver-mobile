@@ -3,6 +3,9 @@ import 'dart:io';
 import 'package:firebase_core/firebase_core.dart';
 
 class AppConfig {
+  /// `teszt` a teszt változatban (config/teszt.json): a teszt rendszerhez kapcsolódik, „TESZT” szalaggal.
+  static const appEnv = String.fromEnvironment('APP_ENV');
+  static bool get isTeszt => appEnv == 'teszt';
   static const driverApiBaseUrl = String.fromEnvironment(
     'DRIVER_API_BASE_URL',
     defaultValue: 'http://10.0.2.2:3002',

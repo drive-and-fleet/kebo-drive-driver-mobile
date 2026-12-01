@@ -1,3 +1,4 @@
+import java.util.Base64
 import java.util.Properties
 
 plugins {
@@ -5,6 +6,13 @@ plugins {
     // The Flutter Gradle Plugin must be applied after the Android and Kotlin Gradle plugins.
     id("dev.flutter.flutter-gradle-plugin")
 }
+
+// Teszt változat: `--dart-define-from-file=config/teszt.json` (APP_ENV=teszt) → külön app
+// (hu.flottafuvar.sofor.teszt, „FF Teszt”), az éles mellé telepíthető. A dart-define-okat a Flutter
+// base64-ben adja át a `dart-defines` Gradle-tulajdonságban.
+val dartDefines = (project.findProperty("dart-defines") as String?).orEmpty()
+    .split(",").filter { it.isNotBlank() }.map { String(Base64.getDecoder().decode(it)) }
+val isTeszt = "APP_ENV=teszt" in dartDefines
 
 android {
     namespace = "hu.flottafuvar.sofor"
@@ -32,6 +40,8 @@ android {
         // flag during build.
         versionCode = flutter.versionCode
         versionName = flutter.versionName
+        if (isTeszt) applicationIdSuffix = ".teszt"
+        manifestPlaceholders["appLabel"] = if (isTeszt) "FF Teszt" else "Drive and Fleet Sofőr"
     }
 
     // Release key: android/key.properties (the CI/CD writes it from secrets; never committed).
