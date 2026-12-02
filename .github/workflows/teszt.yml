@@ -1,0 +1,81 @@
+# Teszt appok (a teszt rendszerhez: app-test.flottafuvar.hu) – az éles app és a sofőrök APK-ja érintetlen.
+#   Android: hu.flottafuvar.sofor.teszt, „FF Teszt” → a „teszt” előzetes kiadás (pre-release) APK-ja,
+#            mindig a legutóbbi build; az éles „latest” kiadást és a v* címkéket nem érinti.
+#   iOS:     hu.flottafuvar.sofor.teszt, „FF Teszt” → TestFlight (ios.yml, kornyezet: teszt).
+# Indítás: Actions → „Teszt appok” → Run workflow (bármelyik ágról, így fejlesztés közben is), és minden
+# main-re pusholáskor automatikusan.
+name: Teszt appok
+
+on:
+  workflow_dispatch:
+    inputs:
+      platform:
+        description: Melyik platform
+        type: choice
+        options: [mindkettő, android, ios]
+        default: mindkettő
+  push:
+    branches: [main, mobil-teszt]
+
+concurrency:
+  group: teszt-${{ github.ref }}
+  cancel-in-progress: true
+
+permissions:
+  contents: write
+
+jobs:
+  android:
+    if: github.event_name == 'push' || inputs.platform != 'ios'
+    runs-on: ubuntu-latest
+    env:
+      KEYSTORE: ${{ secrets.ANDROID_KEYSTORE_BASE64 }}
+      GH_TOKEN: ${{ github.token }}
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          fetch-depth: 0
+      - uses: actions/setup-java@v6
+        with:
+          distribution: temurin
+          java-version: '17'
+      - uses: subosito/flutter-action@v2
+        with:
+          channel: stable
+          cache: true
+      - run: flutter pub get
+      - name: Aláírás (ugyanaz a kulcs, mint az élesnél)
+        if: env.KEYSTORE != ''
+        run: |
+          printf '%s' "$KEYSTORE" | base64 -d > android/app/upload-keystore.jks
+          {
+            echo "storeFile=upload-keystore.jks"
+            echo "storePassword=${{ secrets.ANDROID_KEYSTORE_PASSWORD }}"
+            echo "keyAlias=${{ secrets.ANDROID_KEY_ALIAS }}"
+            echo "keyPassword=${{ secrets.ANDROID_KEY_PASSWORD }}"
+          } > android/key.properties
+      - name: APK
+        run: |
+          last=$(git describe --tags --abbrev=0 --match 'v[0-9]*' 2>/dev/null || echo v1.0.0)
+          VERSION="${last#v}"
+          flutter build apk --release --dart-define-from-file=config/teszt.json --build-name="$VERSION" --build-number="${{ github.run_number }}"
+          mv build/app/outputs/flutter-apk/app-release.apk ff-teszt.apk
+          aapt=$(ls "$ANDROID_HOME"/build-tools/*/aapt | tail -1)
+          pkg=$("$aapt" dump badging ff-teszt.apk | head -1)
+          echo "$pkg"; "$aapt" dump badging ff-teszt.apk | grep application-label: || true
+          echo "$pkg" | grep -q "name='hu.flottafuvar.sofor.teszt'" || { echo "::error::Nem a teszt azonosítóval készült"; exit 1; }
+          echo "VERSION=$VERSION" >> "$GITHUB_ENV"
+      - name: Kiadás a „teszt” előzetes kiadásba
+        run: |
+          notes="Teszt app (FF Teszt) – a teszt rendszerhez (app-test.flottafuvar.hu). NEM a sofőröknek.
+          Ág: ${GITHUB_REF_NAME} · commit: ${GITHUB_SHA::7} · alap verzió: $VERSION · build ${{ github.run_number }}"
+          gh release delete teszt --cleanup-tag -y 2>/dev/null || true
+          gh release create teszt --prerelease --latest=false --target "$GITHUB_SHA" --title "FF Teszt (build ${{ github.run_number }})" --notes "$notes" ff-teszt.apk
+          echo "APK: ${{ github.server_url }}/${{ github.repository }}/releases/download/teszt/ff-teszt.apk" >> "$GITHUB_STEP_SUMMARY"
+
+  ios:
+    if: github.event_name == 'push' || inputs.platform != 'android'
+    uses: ./.github/workflows/ios.yml
+    with:
+      kornyezet: teszt
+    secrets: inherit

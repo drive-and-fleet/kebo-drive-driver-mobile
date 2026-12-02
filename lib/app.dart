@@ -2,6 +2,7 @@ import 'dart:async';
 
 import 'package:flutter/material.dart';
 
+import 'config/app_config.dart';
 import 'logging/app_log.dart';
 import 'services/app_services.dart';
 import 'ui/screens/home_screen.dart';
@@ -63,9 +64,12 @@ class _FleetDriverAppState extends State<FleetDriverApp> with WidgetsBindingObse
   Widget build(BuildContext context) {
     return MaterialApp(
       navigatorKey: _navigator,
-      title: 'Drive and Fleet Sofőr',
+      title: 'Flotta Sofőr',
       debugShowCheckedModeBanner: false,
       theme: buildAppTheme(),
+      builder: AppConfig.isTeszt
+          ? (context, child) => Banner(message: 'TESZT', location: BannerLocation.topEnd, child: child!)
+          : null,
       home: widget.services.auth.isSignedIn
           ? HomeScreen(services: widget.services)
           : LoginScreen(services: widget.services),
