@@ -1,7 +1,6 @@
 # Teszt appok (a teszt rendszerhez: app-test.flottafuvar.hu) – az éles app és a sofőrök APK-ja érintetlen.
 #   Android: hu.flottafuvar.sofor.teszt, „FF Teszt” → a „teszt” előzetes kiadás (pre-release) APK-ja,
 #            mindig a legutóbbi build; az éles „latest” kiadást és a v* címkéket nem érinti.
-#            + Google Play belső teszt (track: internal), ha van PLAY_SERVICE_ACCOUNT_JSON secret; AAB a futás mellékleteként.
 #   iOS:     hu.flottafuvar.sofor.teszt, „FF Teszt” → TestFlight (ios.yml, kornyezet: teszt).
 # Indítás: Actions → „Teszt appok” → Run workflow (bármelyik ágról, így fejlesztés közben is), és minden
 # main-re pusholáskor automatikusan.
@@ -32,7 +31,6 @@ jobs:
     env:
       KEYSTORE: ${{ secrets.ANDROID_KEYSTORE_BASE64 }}
       GH_TOKEN: ${{ github.token }}
-      PLAY_JSON: ${{ secrets.PLAY_SERVICE_ACCOUNT_JSON }}
     steps:
       - uses: actions/checkout@v7
         with:
@@ -67,25 +65,6 @@ jobs:
           echo "$pkg"; "$aapt" dump badging ff-teszt.apk | grep application-label: || true
           echo "$pkg" | grep -q "name='hu.flottafuvar.sofor.teszt'" || { echo "::error::Nem a teszt azonosítóval készült"; exit 1; }
           echo "VERSION=$VERSION" >> "$GITHUB_ENV"
-      - name: AAB a Google Play-hez (ugyanaz a teszt app)
-        run: |
-          flutter build appbundle --release --dart-define-from-file=config/teszt.json --build-name="$VERSION" --build-number="${{ github.run_number }}"
-          mv build/app/outputs/bundle/release/app-release.aab ff-teszt.aab
-      - uses: actions/upload-artifact@v7
-        with:
-          name: aab-teszt
-          path: ff-teszt.aab
-          retention-days: 30
-      - name: Feltöltés a Google Play belső tesztjére (hu.flottafuvar.sofor.teszt)
-        if: env.PLAY_JSON != ''
-        uses: r0adkll/upload-google-play@v1
-        with:
-          serviceAccountJsonPlainText: ${{ secrets.PLAY_SERVICE_ACCOUNT_JSON }}
-          packageName: hu.flottafuvar.sofor.teszt
-          releaseFiles: ff-teszt.aab
-          releaseName: ${{ env.VERSION }} (build ${{ github.run_number }})
-          track: internal
-          status: completed
       - name: Kiadás a „teszt” előzetes kiadásba
         run: |
           notes="Teszt app (FF Teszt) – a teszt rendszerhez (app-test.flottafuvar.hu). NEM a sofőröknek.
