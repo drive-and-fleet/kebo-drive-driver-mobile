@@ -1,6 +1,6 @@
 # iOS kiadás TestFlightra – a GitHub macOS gépén (publikus repóban ingyenes).
 # Kézzel indul (Actions → „iOS TestFlight” → Run workflow), vagy a teszt.yml hívja.
-# Környezet: eles = hu.flottafuvar.sofor („FF Sofőr”, config/vps.json);
+# Környezet: eles = hu.flottafuvar.sofor („Flotta Sofőr”, config/vps.json);
 #            teszt = hu.flottafuvar.sofor.teszt („FF Teszt”, config/teszt.json, a teszt rendszerhez).
 # Az Android kiadást (release.yml) nem érinti.
 # Verzió: a legutóbbi vX.Y.Z tag; build-szám: ennek a workflow-nak a futásszáma (mindig nő).

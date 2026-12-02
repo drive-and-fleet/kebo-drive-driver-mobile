@@ -64,7 +64,7 @@ class _FleetDriverAppState extends State<FleetDriverApp> with WidgetsBindingObse
   Widget build(BuildContext context) {
     return MaterialApp(
       navigatorKey: _navigator,
-      title: 'Drive and Fleet Sofőr',
+      title: 'Flotta Sofőr',
       debugShowCheckedModeBanner: false,
       theme: buildAppTheme(),
       builder: AppConfig.isTeszt

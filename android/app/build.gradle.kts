@@ -41,7 +41,7 @@ android {
         versionCode = flutter.versionCode
         versionName = flutter.versionName
         if (isTeszt) applicationIdSuffix = ".teszt"
-        manifestPlaceholders["appLabel"] = if (isTeszt) "FF Teszt" else "Drive and Fleet Sofőr"
+        manifestPlaceholders["appLabel"] = if (isTeszt) "FF Teszt" else "Flotta Sofőr"
     }
 
     // Release key: android/key.properties (the CI/CD writes it from secrets; never committed).
