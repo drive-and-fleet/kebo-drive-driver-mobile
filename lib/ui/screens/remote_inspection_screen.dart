@@ -126,7 +126,7 @@ class _Photos extends StatelessWidget {
               builder: (_) => Dialog(child: InteractiveViewer(child: Image.network(urls[i], fit: BoxFit.contain, loadingBuilder: _loading))),
             ),
             child: ClipRRect(
-              borderRadius: BorderRadius.circular(6),
+              borderRadius: BorderRadius.zero,
               child: Image.network(urls[i], width: 96, height: 96, fit: BoxFit.cover, loadingBuilder: _loading,
                   errorBuilder: (_, __, ___) => Container(width: 96, height: 96, color: AppColors.sheet100, child: const Icon(Icons.broken_image_outlined))),
             ),

@@ -273,7 +273,7 @@ class _DayBand extends StatelessWidget {
         child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
           Container(
             padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
-            decoration: BoxDecoration(color: color, borderRadius: BorderRadius.circular(6)),
+            decoration: BoxDecoration(color: color, borderRadius: BorderRadius.zero),
             child: Text(text, style: const TextStyle(fontFamily: 'BarlowCondensed', fontWeight: FontWeight.w700, letterSpacing: 0.8, color: Colors.white, fontSize: 15)),
           ),
           if (note != null)

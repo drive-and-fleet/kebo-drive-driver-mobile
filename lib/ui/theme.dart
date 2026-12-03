@@ -1,7 +1,8 @@
 import 'package:flutter/material.dart';
 
-/// "Menetrend" design tokens, átvéve a management web `styles.css`
-/// gyökér-token-jeiből (`kebo-drive-management-web/src/styles.css`), a
+/// "Menetrend" design tokens: a management web `styles.css` gyökér-token-jei, egy az egyben
+/// (és ugyanazok, mint az irodai appban); a színek, a betűk (Barlow / Barlow Condensed) és a
+/// szögletes formák azonosak (`kebo-drive-management-web/src/styles.css`), a
 /// betűméretek egy fokkal feljebb tolva: a sofőr kesztyűben, napfényben,
 /// egy kézzel használja a telefont, nem egérrel dolgozó diszpécser.
 class AppColors {
@@ -12,7 +13,8 @@ class AppColors {
   static const panel800 = Color(0xFF122530);
   static const panel700 = Color(0xFF1B3543);
   static const panelInk = Color(0xFFE8EDF0);
-  static const panelDim = Color(0xFF8CA3B0);
+  static const panel600 = Color(0xFF23495D);
+  static const panelDim = Color(0xFFA9BCC7);
 
   // Sheet — világos alap, a munkafelület.
   static const sheet000 = Color(0xFFFFFFFF);
@@ -25,16 +27,16 @@ class AppColors {
   static const ink400 = Color(0xFF5D707B);
 
   // Jelzések — státusz plate-ekhez, mindig szín + tint párban.
-  static const signalRed = Color(0xFFC3262B);
-  static const tintRed = Color(0xFFFBECEB);
-  static const signalAmber = Color(0xFFB5730A);
-  static const tintAmber = Color(0xFFFBF2E2);
+  static const signalRed = Color(0xFFB3232A);
+  static const tintRed = Color(0xFFF6D6D4);
+  static const signalAmber = Color(0xFF8A5300);
+  static const tintAmber = Color(0xFFF6E3C2);
   /// Sárga gomb (szignó, adatok módosítása): sötét felirattal olvasható.
   static const signalYellow = Color(0xFFF5C518);
   static const signalGreen = Color(0xFF15704C);
-  static const tintGreen = Color(0xFFE7F2ED);
-  static const signalBlue = Color(0xFF14547A);
-  static const tintBlue = Color(0xFFE6EEF3);
+  static const tintGreen = Color(0xFFD4EBDF);
+  static const signalBlue = Color(0xFF1A5C96);
+  static const tintBlue = Color(0xFFD9E6F2);
 
   /// A webbel azonos leképezés (`kebo-drive-management-web/src/app/core/status.ts`).
   static (Color, Color) forStatus(String status) => switch (status) {
@@ -84,25 +86,32 @@ ThemeData buildAppTheme() {
       backgroundColor: AppColors.panel900,
       foregroundColor: AppColors.panelInk,
       elevation: 0,
+      scrolledUnderElevation: 0,
       centerTitle: false,
       titleTextStyle: TextStyle(
         fontFamily: _condensed,
         fontSize: AppText.screenTitle,
-        fontWeight: FontWeight.w600,
-        letterSpacing: 0.5,
+        fontWeight: FontWeight.w700,
+        letterSpacing: 1.0,
         color: AppColors.panelInk,
       ),
     ),
     navigationBarTheme: NavigationBarThemeData(
       backgroundColor: AppColors.panel900,
-      // A kiválasztott fül egyértelmű: élénk kék jelölő, fehér félkövér felirat; a többi halvány.
-      indicatorColor: AppColors.signalBlue,
+      // Mint a weben és az irodai appban: szögletes jelölő, a kiválasztott fül fehér félkövér felirata.
+      // A felirat mérete mindkét állapotban azonos, így kiválasztáskor sem törik két sorba.
+      indicatorColor: AppColors.panel600,
+      indicatorShape: const RoundedRectangleBorder(borderRadius: BorderRadius.zero),
       height: 68,
       labelBehavior: NavigationDestinationLabelBehavior.alwaysShow,
       labelTextStyle: WidgetStateProperty.resolveWith(
-        (states) => states.contains(WidgetState.selected)
-            ? const TextStyle(fontFamily: _condensed, fontSize: 14, fontWeight: FontWeight.w800, color: Colors.white)
-            : const TextStyle(fontFamily: _condensed, fontSize: 12, fontWeight: FontWeight.w500, color: AppColors.panelDim),
+        (states) => TextStyle(
+          fontFamily: _condensed,
+          fontSize: 13,
+          letterSpacing: 0.3,
+          fontWeight: states.contains(WidgetState.selected) ? FontWeight.w700 : FontWeight.w500,
+          color: states.contains(WidgetState.selected) ? Colors.white : AppColors.panelDim,
+        ),
       ),
       iconTheme: WidgetStateProperty.resolveWith(
         (states) => IconThemeData(color: states.contains(WidgetState.selected) ? Colors.white : AppColors.panelDim),
@@ -138,7 +147,7 @@ ThemeData buildAppTheme() {
         // a card's trailing action). A Column with CrossAxisAlignment.stretch
         // still gets a full-width button; this only sets the height floor.
         minimumSize: const Size(64, 56),
-        shape: const RoundedRectangleBorder(borderRadius: BorderRadius.all(Radius.circular(2))),
+        shape: const RoundedRectangleBorder(borderRadius: BorderRadius.zero),
         textStyle: const TextStyle(fontFamily: _condensed, fontSize: 16, fontWeight: FontWeight.w600, letterSpacing: 0.4),
       ),
     ),
@@ -147,7 +156,7 @@ ThemeData buildAppTheme() {
         foregroundColor: AppColors.ink900,
         side: const BorderSide(color: AppColors.ruleFirm),
         minimumSize: const Size(64, 56),
-        shape: const RoundedRectangleBorder(borderRadius: BorderRadius.all(Radius.circular(2))),
+        shape: const RoundedRectangleBorder(borderRadius: BorderRadius.zero),
         textStyle: const TextStyle(fontFamily: _condensed, fontSize: 16, fontWeight: FontWeight.w600, letterSpacing: 0.4),
       ),
     ),
@@ -163,17 +172,22 @@ ThemeData buildAppTheme() {
       fillColor: AppColors.sheet000,
       contentPadding: const EdgeInsets.symmetric(horizontal: 14, vertical: 16),
       labelStyle: const TextStyle(fontSize: AppText.secondary, color: AppColors.ink600),
-      border: OutlineInputBorder(borderRadius: BorderRadius.circular(2), borderSide: const BorderSide(color: AppColors.ruleFirm)),
-      enabledBorder: OutlineInputBorder(borderRadius: BorderRadius.circular(2), borderSide: const BorderSide(color: AppColors.ruleFirm)),
-      focusedBorder: OutlineInputBorder(borderRadius: BorderRadius.circular(2), borderSide: const BorderSide(color: AppColors.signalBlue, width: 2)),
+      border: OutlineInputBorder(borderRadius: BorderRadius.zero, borderSide: const BorderSide(color: AppColors.ruleFirm)),
+      enabledBorder: OutlineInputBorder(borderRadius: BorderRadius.zero, borderSide: const BorderSide(color: AppColors.ruleFirm)),
+      focusedBorder: OutlineInputBorder(borderRadius: BorderRadius.zero, borderSide: const BorderSide(color: AppColors.signalBlue, width: 2)),
+    ),
+    bottomSheetTheme: const BottomSheetThemeData(
+      backgroundColor: AppColors.sheet000,
+      shape: RoundedRectangleBorder(borderRadius: BorderRadius.zero),
     ),
     dialogTheme: const DialogThemeData(
       backgroundColor: AppColors.sheet000,
-      shape: RoundedRectangleBorder(borderRadius: BorderRadius.all(Radius.circular(2))),
+      shape: RoundedRectangleBorder(borderRadius: BorderRadius.zero),
     ),
     snackBarTheme: const SnackBarThemeData(
       backgroundColor: AppColors.panel900,
       contentTextStyle: TextStyle(color: AppColors.panelInk, fontSize: AppText.secondary),
+      shape: RoundedRectangleBorder(borderRadius: BorderRadius.zero),
     ),
   );
 }

@@ -1,7 +1,7 @@
 # Teszt appok (a teszt rendszerhez: app-test.flottafuvar.hu) – az éles app és a sofőrök APK-ja érintetlen.
-#   Android: hu.flottafuvar.sofor.teszt, „FF Teszt” → a „teszt” előzetes kiadás (pre-release) APK-ja,
+#   Android: hu.flottafuvar.sofor.teszt, „Flotta Teszt” → a „teszt” előzetes kiadás (pre-release) APK-ja,
 #            mindig a legutóbbi build; az éles „latest” kiadást és a v* címkéket nem érinti.
-#   iOS:     hu.flottafuvar.sofor.teszt, „FF Teszt” → TestFlight (ios.yml, kornyezet: teszt).
+#   iOS:     hu.flottafuvar.sofor.teszt, „Flotta Teszt” → TestFlight (ios.yml, kornyezet: teszt).
 # Indítás: Actions → „Teszt appok” → Run workflow (bármelyik ágról, így fejlesztés közben is), és minden
 # main-re pusholáskor automatikusan.
 name: Teszt appok
@@ -44,6 +44,8 @@ jobs:
           channel: stable
           cache: true
       - run: flutter pub get
+      - run: flutter analyze --no-fatal-infos
+      - run: flutter test
       - name: Aláírás (ugyanaz a kulcs, mint az élesnél)
         if: env.KEYSTORE != ''
         run: |
@@ -67,10 +69,10 @@ jobs:
           echo "VERSION=$VERSION" >> "$GITHUB_ENV"
       - name: Kiadás a „teszt” előzetes kiadásba
         run: |
-          notes="Teszt app (FF Teszt) – a teszt rendszerhez (app-test.flottafuvar.hu). NEM a sofőröknek.
+          notes="Teszt app (Flotta Teszt) – a teszt rendszerhez (app-test.flottafuvar.hu). NEM a sofőröknek.
           Ág: ${GITHUB_REF_NAME} · commit: ${GITHUB_SHA::7} · alap verzió: $VERSION · build ${{ github.run_number }}"
           gh release delete teszt --cleanup-tag -y 2>/dev/null || true
-          gh release create teszt --prerelease --latest=false --target "$GITHUB_SHA" --title "FF Teszt (build ${{ github.run_number }})" --notes "$notes" ff-teszt.apk
+          gh release create teszt --prerelease --latest=false --target "$GITHUB_SHA" --title "Flotta Teszt (build ${{ github.run_number }})" --notes "$notes" ff-teszt.apk
           echo "APK: ${{ github.server_url }}/${{ github.repository }}/releases/download/teszt/ff-teszt.apk" >> "$GITHUB_STEP_SUMMARY"
 
   ios:

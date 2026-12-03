@@ -313,7 +313,7 @@ class _CurrentTrip extends StatelessWidget {
     return Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
       Material(
         color: AppColors.sheet000,
-        shape: RoundedRectangleBorder(side: BorderSide(color: strip, width: 2), borderRadius: BorderRadius.circular(8)),
+        shape: RoundedRectangleBorder(side: BorderSide(color: strip, width: 2), borderRadius: BorderRadius.zero),
         clipBehavior: Clip.antiAlias,
         child: InkWell(
           onTap: onOpen,
@@ -401,7 +401,7 @@ class _TransferRequest extends StatelessWidget {
     final when = request['plannedStart'] == null ? '' : shortTime(DateTime.tryParse('${request['plannedStart']}'));
     return Card(
       color: AppColors.tintAmber,
-      shape: RoundedRectangleBorder(side: const BorderSide(color: AppColors.signalAmber), borderRadius: BorderRadius.circular(8)),
+      shape: RoundedRectangleBorder(side: const BorderSide(color: AppColors.signalAmber), borderRadius: BorderRadius.zero),
       child: Padding(
         padding: const EdgeInsets.all(12),
         child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [

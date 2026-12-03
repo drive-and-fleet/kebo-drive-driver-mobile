@@ -206,7 +206,7 @@ class _LegDetailScreenState extends State<LegDetailScreen> {
               child: Container(
                 margin: const EdgeInsets.only(right: 8),
                 padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 6),
-                decoration: BoxDecoration(color: AppColors.signalYellow, borderRadius: BorderRadius.circular(18)),
+                decoration: BoxDecoration(color: AppColors.signalYellow, borderRadius: BorderRadius.zero),
                 child: const Row(mainAxisSize: MainAxisSize.min, children: [
                   Text('Út opciói', style: TextStyle(fontSize: 14, fontWeight: FontWeight.w700, color: AppColors.ink900)),
                   SizedBox(width: 2),
@@ -315,7 +315,7 @@ class _Banner extends StatelessWidget {
   @override
   Widget build(BuildContext context) => Container(
         padding: const EdgeInsets.all(12),
-        decoration: BoxDecoration(color: color, border: Border.all(color: border), borderRadius: BorderRadius.circular(8)),
+        decoration: BoxDecoration(color: color, border: Border.all(color: border), borderRadius: BorderRadius.zero),
         child: Row(children: [
           Icon(icon, color: border),
           const SizedBox(width: 10),

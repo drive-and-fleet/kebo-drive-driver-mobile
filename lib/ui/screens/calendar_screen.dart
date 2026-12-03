@@ -169,7 +169,7 @@ class _WeekRow extends StatelessWidget {
   Widget build(BuildContext context) {
     return Card(
       color: today ? AppColors.tintBlue : null,
-      shape: RoundedRectangleBorder(side: BorderSide(color: today ? AppColors.signalBlue : AppColors.rule), borderRadius: BorderRadius.circular(8)),
+      shape: RoundedRectangleBorder(side: BorderSide(color: today ? AppColors.signalBlue : AppColors.rule), borderRadius: BorderRadius.zero),
       child: InkWell(
         onTap: onTap,
         child: Padding(
@@ -189,7 +189,7 @@ class _WeekRow extends StatelessWidget {
                       for (final leg in legs)
                         Container(
                           padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 4),
-                          decoration: BoxDecoration(color: AppColors.sheet000, border: Border.all(color: AppColors.ruleFirm), borderRadius: BorderRadius.circular(4)),
+                          decoration: BoxDecoration(color: AppColors.sheet000, border: Border.all(color: AppColors.ruleFirm), borderRadius: BorderRadius.zero),
                           child: Text('${_hm(leg.plannedStart!)} ${leg.registrationNumber}', style: const TextStyle(fontWeight: FontWeight.w600)),
                         ),
                     ]),
@@ -249,7 +249,7 @@ class _MonthCell extends StatelessWidget {
     final isToday = day == today;
     return Material(
       color: isToday ? AppColors.tintBlue : AppColors.sheet000,
-      shape: RoundedRectangleBorder(side: BorderSide(color: isToday ? AppColors.signalBlue : AppColors.rule), borderRadius: BorderRadius.circular(6)),
+      shape: RoundedRectangleBorder(side: BorderSide(color: isToday ? AppColors.signalBlue : AppColors.rule), borderRadius: BorderRadius.zero),
       child: InkWell(
         onTap: () => onTap(day),
         child: Column(mainAxisAlignment: MainAxisAlignment.center, children: [
@@ -258,7 +258,7 @@ class _MonthCell extends StatelessWidget {
             Container(
               margin: const EdgeInsets.only(top: 2),
               padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 1),
-              decoration: BoxDecoration(color: AppColors.signalBlue, borderRadius: BorderRadius.circular(8)),
+              decoration: BoxDecoration(color: AppColors.signalBlue, borderRadius: BorderRadius.zero),
               child: Text('$count', style: const TextStyle(color: Colors.white, fontSize: 12, fontWeight: FontWeight.w700)),
             ),
         ]),
@@ -337,7 +337,7 @@ class _DayScreenState extends State<DayScreen> {
 }
 
 /// Visszafogott színek a megrendelés-csoportok vonalához (nem színes az egész lista).
-const _groupColors = [Color(0xFF14547A), Color(0xFF6B7F8C), Color(0xFF2F6F5E), Color(0xFF8A6A3B), Color(0xFF5B4F7A)];
+const _groupColors = [Color(0xFF1A5C96), Color(0xFF6B7F8C), Color(0xFF2F6F5E), Color(0xFF8A6A3B), Color(0xFF5B4F7A)];
 
 /// Egy megrendelés utai egy napon: fölötte a rendszám és a megrendelés, a dobozon bal oldalt
 /// egy vonal köti össze az utakat; a sorok egyforma magasak.
@@ -425,8 +425,8 @@ class _StatusChip extends StatelessWidget {
     };
     return Container(
       padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 2),
-      decoration: BoxDecoration(color: bg, borderRadius: BorderRadius.circular(10)),
-      child: Text(text, style: TextStyle(fontSize: 12, fontWeight: FontWeight.w700, color: fg)),
+      decoration: BoxDecoration(color: bg, borderRadius: BorderRadius.zero),
+      child: Text(text.toUpperCase(), style: TextStyle(fontFamily: 'BarlowCondensed', fontSize: 12, fontWeight: FontWeight.w700, letterSpacing: 0.6, color: fg)),
     );
   }
 }
