@@ -1,7 +1,7 @@
 # iOS kiadás TestFlightra – a GitHub macOS gépén (publikus repóban ingyenes).
 # Kézzel indul (Actions → „iOS TestFlight” → Run workflow), vagy a teszt.yml hívja.
 # Környezet: eles = hu.flottafuvar.sofor („Flotta Sofőr”, config/vps.json);
-#            teszt = hu.flottafuvar.sofor.teszt („FF Teszt”, config/teszt.json, a teszt rendszerhez).
+#            teszt = hu.flottafuvar.sofor.teszt („Flotta Teszt”, config/teszt.json, a teszt rendszerhez).
 # Az Android kiadást (release.yml) nem érinti.
 # Verzió: a legutóbbi vX.Y.Z tag; build-szám: ennek a workflow-nak a futásszáma (mindig nő).
 # Aláírás: az App Store Connect API kulccsal a CI maga kéri le / hozza létre a tanúsítványt és a profilt.
@@ -60,7 +60,7 @@ jobs:
         if: inputs.kornyezet == 'teszt'
         run: |
           sed -i '' 's/PRODUCT_BUNDLE_IDENTIFIER = hu.flottafuvar.sofor;/PRODUCT_BUNDLE_IDENTIFIER = hu.flottafuvar.sofor.teszt;/' ios/Runner.xcodeproj/project.pbxproj
-          /usr/libexec/PlistBuddy -c 'Set :CFBundleDisplayName FF Teszt' -c 'Set :CFBundleName FF Teszt' ios/Runner/Info.plist
+          plutil -replace CFBundleDisplayName -string 'Flotta Teszt' ios/Runner/Info.plist && plutil -replace CFBundleName -string 'Flotta Teszt' ios/Runner/Info.plist
           grep -c 'hu.flottafuvar.sofor.teszt;' ios/Runner.xcodeproj/project.pbxproj
       - run: flutter pub get
       - name: Aláírás (tanúsítvány + App Store profil)

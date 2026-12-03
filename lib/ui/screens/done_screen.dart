@@ -81,7 +81,7 @@ class _DoneScreenState extends State<DoneScreen> {
             const SizedBox(height: 20),
             Container(
               padding: const EdgeInsets.all(14),
-              decoration: BoxDecoration(color: AppColors.tintAmber, border: Border.all(color: AppColors.signalAmber), borderRadius: BorderRadius.circular(8)),
+              decoration: BoxDecoration(color: AppColors.tintAmber, border: Border.all(color: AppColors.signalAmber), borderRadius: BorderRadius.zero),
               child: Text(
                 'Körfuvar: ne menj el! Várd meg az autót, és vidd vissza ide: ${back.toPlace}'
                 '${back.plannedStart == null ? '' : '\nTervezett indulás: ${shortTime(back.plannedStart)}'}',

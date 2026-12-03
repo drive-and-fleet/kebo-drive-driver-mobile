@@ -206,7 +206,12 @@ class _HomeScreenState extends State<HomeScreen> {
         if (_running != null && _index != 0) _RunningBar(leg: _running!, onTap: _openRunning),
         Expanded(child: IndexedStack(index: _index, children: pages)),
       ]),
-      bottomNavigationBar: NavigationBar(
+      // A fülfeliratok egy sorban maradnak keskeny telefonon és nagy betűs beállítással is.
+      bottomNavigationBar: MediaQuery.withClampedTextScaling(
+        maxScaleFactor: 1.0,
+        child: NavigationBarTheme(
+          data: _navTheme(context),
+          child: NavigationBar(
         selectedIndex: _index,
         onDestinationSelected: (value) {
           log.debug('ui', 'Fül: ${_tabs[value]}');
@@ -219,7 +224,19 @@ class _HomeScreenState extends State<HomeScreen> {
           NavigationDestination(icon: Icon(Icons.calendar_month_outlined), selectedIcon: Icon(Icons.calendar_month), label: 'Előjegyzés / Történet'),
           NavigationDestination(icon: Icon(Icons.playlist_add_check_outlined), selectedIcon: Icon(Icons.playlist_add_check), label: 'Szabad fuvarok'),
         ],
+          ),
+        ),
       ),
+    );
+  }
+
+  /// A téma fülfelirata, keskeny kijelzőn kisebb betűvel (az „Előjegyzés / Történet” így is kifér).
+  NavigationBarThemeData _navTheme(BuildContext context) {
+    final base = NavigationBarTheme.of(context);
+    final narrow = MediaQuery.sizeOf(context).width < 400;
+    if (!narrow) return base;
+    return base.copyWith(
+      labelTextStyle: WidgetStateProperty.resolveWith((states) => base.labelTextStyle?.resolve(states)?.copyWith(fontSize: 11.5, letterSpacing: 0)),
     );
   }
 }

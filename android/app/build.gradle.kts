@@ -8,7 +8,7 @@ plugins {
 }
 
 // Teszt változat: `--dart-define-from-file=config/teszt.json` (APP_ENV=teszt) → külön app
-// (hu.flottafuvar.sofor.teszt, „FF Teszt”), az éles mellé telepíthető. A dart-define-okat a Flutter
+// (hu.flottafuvar.sofor.teszt, „Flotta Teszt”), az éles mellé telepíthető. A dart-define-okat a Flutter
 // base64-ben adja át a `dart-defines` Gradle-tulajdonságban.
 val dartDefines = (project.findProperty("dart-defines") as String?).orEmpty()
     .split(",").filter { it.isNotBlank() }.map { String(Base64.getDecoder().decode(it)) }
@@ -41,7 +41,7 @@ android {
         versionCode = flutter.versionCode
         versionName = flutter.versionName
         if (isTeszt) applicationIdSuffix = ".teszt"
-        manifestPlaceholders["appLabel"] = if (isTeszt) "FF Teszt" else "Flotta Sofőr"
+        manifestPlaceholders["appLabel"] = if (isTeszt) "Flotta Teszt" else "Flotta Sofőr"
     }
 
     // Release key: android/key.properties (the CI/CD writes it from secrets; never committed).

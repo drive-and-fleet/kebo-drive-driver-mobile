@@ -1,7 +1,11 @@
 import 'dart:io';
 
+import 'dart:async';
+
 import 'package:camera/camera.dart';
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
+import 'package:sensors_plus/sensors_plus.dart';
 
 import '../../logging/app_log.dart';
 
@@ -31,16 +35,32 @@ class _CameraScreenState extends State<CameraScreen> with WidgetsBindingObserver
   XFile? _shot;
   String? _error;
 
+  /// Ahogy a sofőr ténylegesen tartja a telefont (a gyorsulásmérő szerint). A kamera magától a
+  /// képernyő állását követi; kikapcsolt automatikus elforgatásnál az álló marad, és a fekvő fotó
+  /// elfordulva került a jegyzőkönyvbe. Exponáláskor ezért ehhez rögzítjük a kép irányát.
+  DeviceOrientation? _held;
+  StreamSubscription<AccelerometerEvent>? _tilt;
+
   @override
   void initState() {
     super.initState();
     WidgetsBinding.instance.addObserver(this);
+    try {
+      _tilt = accelerometerEventStream(samplingPeriod: SensorInterval.uiInterval).listen(
+        (e) => _held = heldOrientation(e.x, e.y) ?? _held,
+        onError: (Object e) => log.warn('insp', 'A gyorsulásmérő nem olvasható', e),
+        cancelOnError: true,
+      );
+    } catch (e) {
+      log.warn('insp', 'A gyorsulásmérő nem indult', e);
+    }
     _start();
   }
 
   @override
   void dispose() {
     WidgetsBinding.instance.removeObserver(this);
+    _tilt?.cancel();
     _controller?.dispose();
     super.dispose();
   }
@@ -83,13 +103,29 @@ class _CameraScreenState extends State<CameraScreen> with WidgetsBindingObserver
     final controller = _controller;
     if (controller == null || !controller.value.isInitialized || _busy) return;
     setState(() => _busy = true);
+    final held = _held;
+    var locked = false;
     try {
+      if (held != null) {
+        try {
+          await controller.lockCaptureOrientation(held);
+          locked = true;
+        } catch (e) {
+          log.warn('insp', 'A fotó iránya nem rögzíthető', e);
+        }
+      }
       final shot = await controller.takePicture();
+      log.debug('insp', 'Fotó: ${held?.name ?? 'irány ismeretlen'}');
       if (mounted) setState(() => _shot = shot);
     } catch (e) {
       log.warn('insp', 'A fotó nem készült el', e);
       if (mounted) setState(() => _error = 'A fotó nem készült el, próbáld újra.');
     } finally {
+      if (locked) {
+        try {
+          await controller.unlockCaptureOrientation();
+        } catch (_) {/* a kamera közben bezárult */}
+      }
       if (mounted) setState(() => _busy = false);
     }
   }
@@ -167,4 +203,15 @@ class _CameraScreenState extends State<CameraScreen> with WidgetsBindingObserver
       ),
     );
   }
+}
+
+/// A telefon tartása a gyorsulásmérő x/y értékéből (m/s², a gravitáció ~9,8): álló, fejjel lefelé,
+/// balra vagy jobbra döntött fekvő. A Flutter szerint `landscapeLeft` = a telefon teteje balra
+/// (90°-kal az óramutatóval ellentétesen elforgatva) – ilyenkor a jobb széle néz fölfelé, x > 0.
+/// Laposan (asztalon) vagy átmenet közben null: az előző érték marad.
+DeviceOrientation? heldOrientation(double x, double y) {
+  const tilt = 5.0;
+  if (x.abs() > y.abs() && x.abs() > tilt) return x > 0 ? DeviceOrientation.landscapeLeft : DeviceOrientation.landscapeRight;
+  if (y.abs() > x.abs() && y.abs() > tilt) return y > 0 ? DeviceOrientation.portraitUp : DeviceOrientation.portraitDown;
+  return null;
 }

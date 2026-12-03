@@ -20,6 +20,8 @@ dependencies:
   connectivity_plus: 7.3.1
   image_picker: 1.2.3
   camera: ^0.12.1
+  # A telefon valódi tartása fotózáskor (kikapcsolt automatikus elforgatásnál is): a fekvő fotó ne forduljon el.
+  sensors_plus: ">=6.0.0 <9.0.0"
   permission_handler: ^12.0.1
   signature: 6.4.0
   uuid: 4.6.0
@@ -41,10 +43,22 @@ dev_dependencies:
 
 flutter:
   uses-material-design: true
-  # ponytail: nincs bundle-ölt betűtípus. A lib/ui/theme.dart 'Barlow' /
-  # 'BarlowCondensed' fontFamily névre hivatkozik; amíg itt nincs `fonts:`
-  # bejegyzés a .ttf fájlokhoz, Flutter csendben a rendszer betűtípusára esik
-  # vissza — a méret- és térközrendszer emiatt nem változik. Ha a fontok
-  # (Barlow, Barlow Condensed — Google Fonts, OFL licenc) bekerülnek
-  # assets/fonts/ alá, ide kell egy `fonts:` szekció, amely ugyanezt a két
-  # nevet regisztrálja.
+  # A webes admin és az irodai app betűi (Google Fonts, SIL Open Font License).
+  fonts:
+    - family: Barlow
+      fonts:
+        - asset: assets/fonts/Barlow-Regular.ttf
+        - asset: assets/fonts/Barlow-Medium.ttf
+          weight: 500
+        - asset: assets/fonts/Barlow-SemiBold.ttf
+          weight: 600
+        - asset: assets/fonts/Barlow-Bold.ttf
+          weight: 700
+    - family: BarlowCondensed
+      fonts:
+        - asset: assets/fonts/BarlowCondensed-Medium.ttf
+          weight: 500
+        - asset: assets/fonts/BarlowCondensed-SemiBold.ttf
+          weight: 600
+        - asset: assets/fonts/BarlowCondensed-Bold.ttf
+          weight: 700

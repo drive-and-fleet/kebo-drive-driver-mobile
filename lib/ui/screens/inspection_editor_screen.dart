@@ -730,9 +730,9 @@ class _PhotoStrip extends StatelessWidget {
         itemBuilder: (_, i) {
           final photo = photos[i];
           if (photo.localPath != null && File(photo.localPath!).existsSync()) {
-            return ClipRRect(borderRadius: BorderRadius.circular(8), child: Image.file(File(photo.localPath!), width: 84, height: 84, fit: BoxFit.cover));
+            return ClipRRect(borderRadius: BorderRadius.zero, child: Image.file(File(photo.localPath!), width: 84, height: 84, fit: BoxFit.cover));
           }
-          return Container(width: 84, height: 84, alignment: Alignment.center, decoration: BoxDecoration(color: Theme.of(context).colorScheme.surfaceContainerHighest, borderRadius: BorderRadius.circular(8)), child: Column(mainAxisAlignment: MainAxisAlignment.center, children: [const Icon(Icons.photo), Text(photo.baseline ? 'Másolt' : photo.photoType, textAlign: TextAlign.center)]));
+          return Container(width: 84, height: 84, alignment: Alignment.center, decoration: BoxDecoration(color: Theme.of(context).colorScheme.surfaceContainerHighest, borderRadius: BorderRadius.zero), child: Column(mainAxisAlignment: MainAxisAlignment.center, children: [const Icon(Icons.photo), Text(photo.baseline ? 'Másolt' : photo.photoType, textAlign: TextAlign.center)]));
         },
       ),
     );
@@ -853,7 +853,7 @@ class _DamageFormState extends State<_DamageForm> {
             child: Wrap(spacing: 8, runSpacing: 8, children: [
               for (final path in _photos)
                 Stack(children: [
-                  ClipRRect(borderRadius: BorderRadius.circular(6), child: Image.file(File(path), width: 96, height: 96, fit: BoxFit.cover)),
+                  ClipRRect(borderRadius: BorderRadius.zero, child: Image.file(File(path), width: 96, height: 96, fit: BoxFit.cover)),
                   Positioned(
                     right: 0,
                     top: 0,

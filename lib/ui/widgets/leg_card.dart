@@ -26,7 +26,7 @@ class LegCard extends StatelessWidget {
     final vehicle = [leg.make, leg.model].whereType<String>().where((v) => v.isNotEmpty).join(' ');
     return Card(
       color: color,
-      shape: borderColor == null ? null : RoundedRectangleBorder(side: BorderSide(color: borderColor!, width: 2.5), borderRadius: BorderRadius.circular(8)),
+      shape: borderColor == null ? null : RoundedRectangleBorder(side: BorderSide(color: borderColor!, width: 2.5), borderRadius: BorderRadius.zero),
       child: InkWell(
         onTap: onTap,
         child: Padding(
@@ -81,6 +81,7 @@ class LegCard extends StatelessWidget {
         'COMPLETED_PENDING_SYNC' => 'Szinkronra vár',
         'COMPLETED' => 'Teljesítve',
         'CANCELLED' => 'Lemondva',
+        'FAILED' => 'Meghiúsult',
         'REVOKED' => 'Már nem a tiéd',
         _ => value,
       };
@@ -129,7 +130,7 @@ class _RoundTripTag extends StatelessWidget {
       decoration: BoxDecoration(
         color: AppColors.tintAmber,
         border: Border.all(color: AppColors.signalAmber),
-        borderRadius: BorderRadius.circular(4),
+        borderRadius: BorderRadius.zero,
       ),
       child: Text(
         outbound ? 'Körfuvar · odaút – leadás után várj, és vidd vissza' : 'Körfuvar · visszaút',
