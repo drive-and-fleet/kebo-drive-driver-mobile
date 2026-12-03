@@ -142,7 +142,8 @@ class WorkService extends ChangeNotifier {
     }
     final since = DateTime.now().subtract(Duration(days: days));
     final legs = (await local.cachedLegs())
-        .where((leg) => leg.status == 'COMPLETED' || leg.status == 'COMPLETED_PENDING_SYNC')
+        // A meghiúsult (átvett, de végül elmaradt) út is az előzmény része.
+        .where((leg) => leg.status == 'COMPLETED' || leg.status == 'COMPLETED_PENDING_SYNC' || leg.status == 'FAILED')
         .where((leg) => leg.plannedStart == null || leg.plannedStart!.isAfter(since))
         .toList()
       ..sort((a, b) => (b.plannedStart ?? DateTime(0)).compareTo(a.plannedStart ?? DateTime(0)));

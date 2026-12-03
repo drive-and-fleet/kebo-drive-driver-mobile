@@ -361,6 +361,7 @@ class _InfoCard extends StatelessWidget {
         'COMPLETED_PENDING_SYNC' => 'Kész, feltöltésre vár',
         'COMPLETED' => 'Kész',
         'CANCELLED' => 'Lemondva',
+        'FAILED' => 'Meghiúsult',
         'REVOKED' => 'Már nem a tiéd',
         _ => value,
       };

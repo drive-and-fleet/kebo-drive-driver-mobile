@@ -18,7 +18,7 @@ class DriverApi {
 
   /// A sofőr által teljesített utak az elmúlt [days] napból, a legújabb elöl.
   Future<List<DriverLeg>> completedLegs({int days = 90}) async {
-    final raw = await _http.get('/api/v1/driver/legs/completed', token: await _token(), query: {'days': '$days'}) as List<dynamic>;
+    final raw = await _http.get('/api/v1/driver/legs/completed', token: await _token(), query: {'days': '$days', 'withFailed': '1'}) as List<dynamic>;
     return raw.map((e) => DriverLeg.fromJson(Map<String, dynamic>.from(e as Map))).toList();
   }
 

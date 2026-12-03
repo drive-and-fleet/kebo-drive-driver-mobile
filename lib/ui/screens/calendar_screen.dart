@@ -421,6 +421,7 @@ class _StatusChip extends StatelessWidget {
       'ASSIGNED' => ('kiosztva', AppColors.ink900, AppColors.sheet100),
       'PLANNED' => ('tervezett', AppColors.ink900, AppColors.sheet100),
       'CANCELLED' => ('lemondva', AppColors.signalRed, AppColors.tintRed),
+      'FAILED' => ('meghiúsult', AppColors.signalRed, AppColors.tintRed),
       _ => (status, AppColors.ink900, AppColors.sheet100),
     };
     return Container(
