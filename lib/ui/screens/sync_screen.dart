@@ -2,6 +2,7 @@ import 'package:connectivity_plus/connectivity_plus.dart';
 import 'package:flutter/material.dart';
 
 import '../../services/app_services.dart';
+import '../sign_out.dart';
 import '../widgets/app_version.dart';
 
 class SyncScreen extends StatefulWidget {
@@ -64,26 +65,7 @@ class _SyncScreenState extends State<SyncScreen> {
               const AppVersionText(),
               const SizedBox(height: 12),
               OutlinedButton.icon(
-                onPressed: () async {
-                  final pending = await widget.services.local.pendingCount();
-                  if (!context.mounted) return;
-                  if (pending > 0) {
-                    await showDialog<void>(
-                      context: context,
-                      builder: (_) => AlertDialog(
-                        title: const Text('Előbb szinkronizálni kell'),
-                        content: Text('$pending művelet még csak ezen a készüléken van. Adatvédelmi okból addig nem lehet kijelentkezni, amíg ezek nincsenek biztonságosan a szerveren.'),
-                        actions: [TextButton(onPressed: () => Navigator.pop(context), child: const Text('OK'))],
-                      ),
-                    );
-                    return;
-                  }
-                  // A telefon többé nem kap értesítést és nem küld helyzetet ennek a sofőrnek.
-                  await widget.services.push.signOut();
-                  await widget.services.location.signOut();
-                  await widget.services.local.clearDriverData();
-                  await widget.services.auth.signOut();
-                },
+                onPressed: () => confirmSignOut(context, widget.services),
                 icon: const Icon(Icons.logout),
                 label: const Text('Kijelentkezés'),
               ),

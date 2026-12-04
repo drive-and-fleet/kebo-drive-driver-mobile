@@ -8,6 +8,7 @@ import '../photo_capture.dart';
 import '../../models/models.dart';
 import '../../models/trip_rules.dart';
 import '../../services/app_services.dart';
+import '../sign_out.dart';
 import '../theme.dart';
 import 'calendar_screen.dart';
 import 'leg_detail_screen.dart';
@@ -147,6 +148,10 @@ class _HomeScreenState extends State<HomeScreen> {
   }
 
   void _menu(String action) {
+    if (action == 'logout') {
+      unawaited(confirmSignOut(context, widget.services));
+      return;
+    }
     log.info('ui', 'Képernyő: ${const {'transfers': 'Átadások', 'sync': 'Szinkron'}[action] ?? 'Hibajelentés'}');
     final page = switch (action) {
       'transfers' => TransfersScreen(services: widget.services),
@@ -197,6 +202,8 @@ class _HomeScreenState extends State<HomeScreen> {
               PopupMenuItem(value: 'transfers', child: ListTile(leading: Icon(Icons.swap_horiz), title: Text('Átadások'))),
               PopupMenuItem(value: 'sync', child: ListTile(leading: Icon(Icons.cloud_outlined), title: Text('Szinkron'))),
               PopupMenuItem(value: 'bug', child: ListTile(leading: Icon(Icons.bug_report_outlined), title: Text('Hibajelentés'))),
+              PopupMenuDivider(),
+              PopupMenuItem(value: 'logout', child: ListTile(leading: Icon(Icons.logout, color: AppColors.signalRed), title: Text('Kijelentkezés', style: TextStyle(color: AppColors.signalRed)))),
             ],
           ),
         ],

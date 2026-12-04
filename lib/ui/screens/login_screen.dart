@@ -108,14 +108,11 @@ class _LoginScreenState extends State<LoginScreen> {
               child: Column(
                 crossAxisAlignment: CrossAxisAlignment.stretch,
                 children: [
-                  const Icon(Icons.local_shipping_outlined, size: 72, color: AppColors.panelInk),
-                  const SizedBox(height: 16),
-                  const Text(
-                    'Drive and Fleet',
-                    textAlign: TextAlign.center,
-                    style: TextStyle(fontSize: AppText.screenTitle, fontWeight: FontWeight.w700, color: AppColors.panelInk),
+                  // A FlottaFuvar logó (autó + felirat), a sötét panelen a fehér változat.
+                  Center(
+                    child: Image.asset('assets/brand/flottafuvar-logo-white.png', height: 40, semanticLabel: 'FlottaFuvar'),
                   ),
-                  const SizedBox(height: 8),
+                  const SizedBox(height: 12),
                   const Text('Sofőr alkalmazás', textAlign: TextAlign.center, style: TextStyle(color: AppColors.panelDim, fontSize: AppText.secondary)),
                   const Center(child: AppVersionText(style: TextStyle(color: AppColors.panelDim, fontSize: AppText.secondary))),
                   const SizedBox(height: 32),
