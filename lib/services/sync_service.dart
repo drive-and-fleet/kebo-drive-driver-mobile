@@ -12,13 +12,48 @@ import '../local/local_repository.dart';
 import '../logging/app_log.dart';
 import '../models/local_models.dart';
 
-/// Exponential backoff, capped at 5 minutes, so a failing operation is not
-/// retried on every connectivity blip. PENDING operations are always due.
+/// Ennyi sikertelen próba után a művelet elakadtnak számít: hibára áll, és
+/// az app automatikus hibajelentést küld.
+const syncMaxFailures = 3;
+
+/// Mikor próbálja újra a szinkron a műveletet a legutóbbi próba után.
+/// - PENDING: azonnal.
+/// - ERROR: az 1. sikertelen próba után 1 perc, a 2. után 5 perc; a nem számító
+///   hiba (nincs hálózat, másik útra vár) után fél perc.
+/// - CONFLICT (elakadt, 3 sikertelen próba után): félóránként csendben újra, mert
+///   az iroda közben rendbe teheti (pl. visszaállítja a véletlenül lemondott utat).
+///   Újabb hibajelentést nem küld.
 /// Pure and top-level so it can be checked without a database or a server.
-bool syncOperationDue(SyncOperation operation, DateTime now) {
-  if (operation.state != 'ERROR') return true;
-  final seconds = (1 << operation.attempts.clamp(0, 8)).clamp(1, 300);
-  return now.difference(operation.updatedAt) >= Duration(seconds: seconds);
+Duration syncRetryDelay(SyncOperation operation) => switch (operation.state) {
+      'PENDING' => Duration.zero,
+      'CONFLICT' => const Duration(minutes: 30),
+      _ => switch (operation.attempts) {
+          0 => const Duration(seconds: 30),
+          1 => const Duration(minutes: 1),
+          _ => const Duration(minutes: 5),
+        },
+    };
+
+bool syncOperationDue(SyncOperation operation, DateTime now) =>
+    now.difference(operation.updatedAt) >= syncRetryDelay(operation);
+
+/// Nem hiba, hanem várakozás: a művelet egy másik feltöltésre vár (pl. a
+/// másolás forrására). Nem számít sikertelen próbának.
+class SyncWait implements Exception {
+  const SyncWait(this.message);
+  final String message;
+  @override
+  String toString() => message;
+}
+
+/// Számít-e a hiba a 3 sikertelen próbába. Nem számít: nincs hálózat vagy a
+/// szerver nem válaszolt (0), lejárt bejelentkezés (401/403), vagy a művelet
+/// egy másik útra / feltöltésre vár — ezek maguktól rendeződnek, és nem
+/// szabad miattuk hibajelentést küldeni.
+bool countsAsSyncFailure(Object error) {
+  if (error is SyncWait) return false;
+  if (error is ApiException) return error.statusCode != 0 && !error.isUnauthorized && !waitsForOtherLeg(error);
+  return true;
 }
 
 /// A szerver stabil hibakóddal jelzi a lezárt jegyzőkönyvet; a régi szerver
@@ -31,8 +66,8 @@ bool isInspectionClosed(ApiException e) {
 }
 
 /// Az indítást a szerver visszautasította, mert egy másik út még fut nála (a
-/// lezárása még nem ért fel). Ez nem végleges ütközés: az előző út lezárása után
-/// magától sikerül, ezért sima hibaként, backoff-fal újrapróbálódik.
+/// lezárása még nem ért fel). Ez nem hiba: az előző út lezárása után magától
+/// sikerül, ezért nem számít a sikertelen próbák közé.
 bool waitsForOtherLeg(ApiException e) {
   final body = e.body;
   return e.statusCode == 409 && body is Map && body['code'] == 'OTHER_LEG_IN_PROGRESS';
@@ -78,6 +113,10 @@ class SyncService extends ChangeNotifier {
 
   bool get running => _running;
   int get pending => _pending;
+
+  /// Elakadt feltöltésnél hívódik (a hibajelentés szövegével); az AppServices köti be.
+  Future<Object?> Function(String description)? onStuck;
+  final List<String> _unsentReports = [];
 
   Future<void> initialize() async {
     await local.resetStuckRunningOperations();
@@ -138,13 +177,13 @@ class SyncService extends ChangeNotifier {
     if (operations.isNotEmpty) log.info('sync', 'Szinkron kör: ${operations.length} függő művelet');
     for (final operation in operations) {
       final leg = operation.legKey ?? operation.entityId;
-      final what = '${operation.operationType} ${operation.entityId} (út $leg, ${operation.attempts}. próba)';
+      final what = '${operation.operationType} ${operation.entityId} (út $leg, eddig ${operation.attempts} sikertelen próba)';
       if (blocked.contains(leg)) continue;
-      if (operation.state == 'CONFLICT' || !_isDue(operation)) {
-        if (operation.state == 'CONFLICT') log.warn('sync', 'Ütközés miatt vár: $what', operation.lastError);
+      if (!_isDue(operation)) {
         blocked.add(leg);
         continue;
       }
+      if (operation.state == 'CONFLICT') log.info('sync', 'Elakadt művelet újrapróbálása: $what');
       log.info('sync', 'Indul: $what');
       await local.operationRunning(operation.id);
       await refreshCount();
@@ -184,17 +223,45 @@ class SyncService extends ChangeNotifier {
         }
         await local.operationDone(operation.id);
         log.info('sync', 'Kész: $what');
-      } on ApiException catch (e) {
-        blocked.add(leg);
-        log.warn('sync', '${e.isConflict ? 'Ütközés' : 'Hiba'}: $what — HTTP ${e.statusCode}', e.message);
-        await local.operationError(operation.id, e.message, conflict: e.isConflict && !waitsForOtherLeg(e));
-        if (e.statusCode == 0) break; // no network: keep the remaining queue untouched
       } catch (e, stack) {
         blocked.add(leg);
-        log.error('sync', 'Hiba: $what', e, stack);
-        await local.operationError(operation.id, e.toString());
+        final message = e is ApiException ? e.message : e.toString();
+        final counted = countsAsSyncFailure(e);
+        final failures = operation.attempts + (counted ? 1 : 0);
+        final stuck = counted && failures >= syncMaxFailures;
+        final code = e is ApiException ? ' — HTTP ${e.statusCode}' : '';
+        if (e is ApiException || e is SyncWait) {
+          log.warn('sync', '${counted ? 'Hiba ($failures. sikertelen próba)' : 'Vár'}: $what$code', message);
+        } else {
+          log.error('sync', 'Hiba ($failures. sikertelen próba): $what', e, stack);
+        }
+        await local.operationError(operation.id, message, counted: counted, stuck: stuck);
+        if (stuck && failures == syncMaxFailures) {
+          log.warn('sync', 'Elakadt $syncMaxFailures sikertelen próba után, automatikus hibajelentés: $what', message);
+          _unsentReports.add('Automatikus hibajelentés: a feltöltés elakadt $syncMaxFailures sikertelen próba után.\n'
+              'Művelet: ${operation.operationType} ${operation.entityId}\n'
+              'Út: $leg\n'
+              'Utolsó hiba$code: $message');
+        }
+        if (e is ApiException && e.statusCode == 0) break; // no network: keep the remaining queue untouched
       } finally {
         await refreshCount();
+      }
+    }
+    await _sendReports();
+  }
+
+  /// A hibajelentés hálózat nélkül nem megy el: a következő körben újra próbálja.
+  Future<void> _sendReports() async {
+    final send = onStuck;
+    while (send != null && _unsentReports.isNotEmpty) {
+      try {
+        final id = await send(_unsentReports.first);
+        _unsentReports.removeAt(0);
+        log.info('bug', 'Automatikus hibajelentés beküldve: $id');
+      } catch (e) {
+        log.warn('bug', 'Automatikus hibajelentés beküldése nem sikerült, később újra', e);
+        break;
       }
     }
   }
@@ -215,7 +282,7 @@ class SyncService extends ChangeNotifier {
     final draft = await local.inspection(localId);
     if (draft == null) throw StateError('Hiányzó lokális jegyzőkönyv: $localId');
     final serverId = draft.serverId;
-    if (serverId == null) throw StateError('A jegyzőkönyv még nincs fent a szerveren; a javítás utána megy.');
+    if (serverId == null) throw const SyncWait('A jegyzőkönyv még nincs fent a szerveren; a javítás utána megy.');
     final result = await api.correctInspection(
       serverId,
       inspectionValuesPayload(await local.inspectionValues(localId), await local.phaseFieldIds(draft.formTypeId, draft.inspectionType)),
@@ -256,7 +323,7 @@ class SyncService extends ChangeNotifier {
     final source = await local.inspection(sourceId);
     if (source == null) throw StateError('A másolás forrása nem található a készüléken.');
     if (source.status != 'SYNCED' || source.serverId == null) {
-      throw StateError('A másolás forrása még nincs feltöltve a szerverre.');
+      throw const SyncWait('A másolás forrása még nincs feltöltve a szerverre.');
     }
     return source.serverId;
   }
@@ -351,7 +418,7 @@ class SyncService extends ChangeNotifier {
   }
 
   Future<void> retry(String operationId) async {
-    log.info('sync', 'Kézi újrapróbálás: $operationId');
+    log.info('sync', 'Kézi újrapróbálás: $operationId (a sikertelen próbák száma nulláról indul)');
     await local.retryOperation(operationId);
     await run();
   }

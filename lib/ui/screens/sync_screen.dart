@@ -50,7 +50,7 @@ class _SyncScreenState extends State<SyncScreen> {
                   child: ListTile(
                     leading: Icon(op.state == 'CONFLICT' ? Icons.warning_amber : Icons.schedule),
                     title: Text('${_operationLabel(op.operationType)} • ${_stateLabel(op.state)}'),
-                    subtitle: Text('${op.lastError ?? 'Szinkronra vár'}\nPróbálkozás: ${op.attempts}'),
+                    subtitle: Text('${op.lastError ?? 'Szinkronra vár'}\nSikertelen próbák: ${op.attempts}'),
                     isThreeLine: true,
                     trailing: op.state == 'ERROR' || op.state == 'CONFLICT'
                         ? IconButton(onPressed: () => widget.services.sync.retry(op.id), icon: const Icon(Icons.refresh))
@@ -105,7 +105,7 @@ class _SyncScreenState extends State<SyncScreen> {
         'PENDING' => 'Szinkronra vár',
         'RUNNING' => 'Folyamatban',
         'ERROR' => 'Hiba, újra próbálja',
-        'CONFLICT' => 'Ütközés — kézi ellenőrzés kell',
+        'CONFLICT' => 'Elakadt — hibajelentés elküldve, félóránként újrapróbálja',
         'DONE' => 'Szinkronizálva',
         _ => value,
       };

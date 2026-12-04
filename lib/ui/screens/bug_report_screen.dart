@@ -1,8 +1,6 @@
 import 'dart:convert';
-import 'dart:io';
 
 import 'package:flutter/material.dart';
-import 'package:package_info_plus/package_info_plus.dart';
 
 import '../../logging/app_log.dart';
 import '../../services/app_services.dart';
@@ -69,33 +67,7 @@ class _BugReportScreenState extends State<BugReportScreen> {
     setState(() { _sending = true; _error = null; });
     log.info('bug', 'Hibajelentés beküldése: ${widget.services.sync.pending} függő szinkron művelet');
     try {
-      String? version;
-      try {
-        final info = await PackageInfo.fromPlatform();
-        version = '${info.version}+${info.buildNumber}';
-      } catch (_) {}
-      final session = widget.services.auth.session;
-      String state;
-      try {
-        state = await widget.services.local.diagnostics();
-      } catch (e) {
-        state = 'Az állapot nem olvasható ki: $e\n';
-      }
-      final text = '${await AppLog.instance.collect()}'
-          '\n===== Állapot a beküldéskor (${DateTime.now().toUtc().toIso8601String()}) =====\n'
-          'App: ${version ?? '?'} · ${Platform.operatingSystem} ${Platform.operatingSystemVersion}\n'
-          'Munkamenet: sofőr ${session?.driverId ?? '-'}, felhasználó ${session?.userId ?? '-'}\n'
-          'Szinkron: ${widget.services.sync.running ? 'fut' : 'áll'}, függő: ${widget.services.sync.pending}\n'
-          '$state';
-      final id = await widget.services.api.submitBugReport({
-        'description': description,
-        'logGzipBase64': base64Encode(gzip.encode(utf8.encode(text))),
-        if (version != null) 'appVersion': version,
-        'platform': Platform.operatingSystem,
-        'osVersion': Platform.operatingSystemVersion,
-        'pendingSyncOps': widget.services.sync.pending,
-        'clientTime': DateTime.now().toUtc().toIso8601String(),
-      });
+      final id = await widget.services.bugReporter.send(description);
       log.info('bug', 'Hibajelentés beküldve: $id');
       if (!mounted) return;
       ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text('Köszönjük! A hibajelentés beküldve (#$id).')));

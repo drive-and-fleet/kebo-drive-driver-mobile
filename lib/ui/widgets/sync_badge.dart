@@ -22,7 +22,7 @@ class SyncBadge extends StatelessWidget {
         LegSyncState.error => (Icons.sync_problem, AppColors.signalAmber, AppColors.tintAmber,
             'Feltöltési hiba – újrapróbálja', 'Az adatok a telefonon vannak. A feltöltés automatikusan újra elindul; a részletek a Szinkron nézetben.'),
         LegSyncState.conflict => (Icons.warning_amber, AppColors.signalRed, AppColors.tintRed,
-            'Beavatkozás szükséges', 'A szerver elutasította a feltöltést. Nézd meg a Szinkron nézetben, és szólj a diszpécsernek.'),
+            'Feltöltés elakadt', 'Az adatok a telefonon vannak. Az app hibajelentést küldött, és félóránként újrapróbálja. Ne töröld az appot; szólj a diszpécsernek.'),
       };
 
   @override

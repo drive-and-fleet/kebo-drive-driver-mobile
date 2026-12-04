@@ -1412,7 +1412,7 @@ class LocalRepository {
 
   Future<void> operationRunning(String id) async {
     final db = await _db;
-    await db.rawUpdate("UPDATE sync_operation SET state='RUNNING', attempts=attempts+1, updated_at=? WHERE id=?", [DateTime.now().toUtc().toIso8601String(), id]);
+    await db.rawUpdate("UPDATE sync_operation SET state='RUNNING', updated_at=? WHERE id=?", [DateTime.now().toUtc().toIso8601String(), id]);
   }
 
   Future<void> operationDone(String id) async {
@@ -1420,18 +1420,23 @@ class LocalRepository {
     await db.update('sync_operation', {'state': 'DONE', 'last_error': null, 'updated_at': DateTime.now().toUtc().toIso8601String()}, where: 'id = ?', whereArgs: [id]);
   }
 
-  Future<void> operationError(String id, String error, {bool conflict = false}) async {
+  /// `attempts` = a sikertelen próbák száma. Csak a számító hiba növeli (a
+  /// hálózat hiánya vagy a várakozás nem); `stuck` = elakadt (CONFLICT).
+  Future<void> operationError(String id, String error, {required bool counted, required bool stuck}) async {
     final db = await _db;
-    await db.update('sync_operation', {
-      'state': conflict ? 'CONFLICT' : 'ERROR',
-      'last_error': error.length > 1000 ? error.substring(0, 1000) : error,
-      'updated_at': DateTime.now().toUtc().toIso8601String(),
-    }, where: 'id = ?', whereArgs: [id]);
+    await db.rawUpdate('UPDATE sync_operation SET state=?, attempts=attempts+?, last_error=?, updated_at=? WHERE id=?', [
+      stuck ? 'CONFLICT' : 'ERROR',
+      counted ? 1 : 0,
+      error.length > 1000 ? error.substring(0, 1000) : error,
+      DateTime.now().toUtc().toIso8601String(),
+      id,
+    ]);
   }
 
+  /// Kézi újrapróbálás (↻): azonnal indul, a sikertelen próbák száma nulláról.
   Future<void> retryOperation(String id) async {
     final db = await _db;
-    await db.update('sync_operation', {'state': 'PENDING', 'last_error': null, 'updated_at': DateTime.now().toUtc().toIso8601String()}, where: 'id = ?', whereArgs: [id]);
+    await db.update('sync_operation', {'state': 'PENDING', 'attempts': 0, 'last_error': null, 'updated_at': DateTime.now().toUtc().toIso8601String()}, where: 'id = ?', whereArgs: [id]);
   }
 
   // Feltétel nélküli reset induláskor: minden feltöltési lépés idempotens

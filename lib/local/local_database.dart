@@ -12,7 +12,7 @@ class LocalDatabase {
     final path = p.join(await getDatabasesPath(), 'fleet_driver.db');
     _db = await openDatabase(
       path,
-      version: 9,
+      version: 10,
       onConfigure: (db) async => db.execute('PRAGMA foreign_keys = ON'),
       onCreate: _create,
       onUpgrade: _upgrade,
@@ -337,6 +337,14 @@ class LocalDatabase {
       // (kié a telefonon lévő munka, melyik fotó készül éppen).
       await db.execute('ALTER TABLE local_inspection ADD COLUMN signature_waiver TEXT');
       await _createAppState(db);
+    }
+    if (oldVersion < 10) {
+      // Az `attempts` mostantól a sikertelen próbák száma (eddig minden próbát
+      // számolt, a hálózat nélkülieket is), és 3 után a művelet elakad. A régi
+      // számlálók nullázódnak; a régi ütközés még egy próbát kap, és ha az is
+      // sikertelen, elakad és hibajelentést küld.
+      await db.rawUpdate("UPDATE sync_operation SET attempts=0 WHERE state IN ('PENDING','RUNNING','ERROR')");
+      await db.rawUpdate("UPDATE sync_operation SET state='PENDING', attempts=2 WHERE state='CONFLICT'");
     }
   }
 

@@ -7,6 +7,7 @@ import '../local/local_database.dart';
 import '../local/local_repository.dart';
 import 'location_service.dart';
 import 'activity_service.dart';
+import 'bug_reporter.dart';
 import 'push_service.dart';
 import 'sync_service.dart';
 import 'work_service.dart';
@@ -20,7 +21,7 @@ class AppServices {
     required this.sync,
     required this.work,
     required this.location,
-    required this.push, required this.activity});
+    required this.push, required this.activity, required this.bugReporter});
 
   final LocalRepository local;
   final FileStore fileStore;
@@ -31,6 +32,7 @@ class AppServices {
   final LocationService location;
   final PushService push;
   final ActivityService activity;
+  final BugReporter bugReporter;
 
   static Future<AppServices> create() async {
     final local = LocalRepository(LocalDatabase.instance);
@@ -40,6 +42,9 @@ class AppServices {
     await auth.initialize();
     final api = DriverApi(http, auth);
     final sync = SyncService(api, local);
+    final bugReporter = BugReporter(api, local, auth, sync);
+    // Elakadt feltöltésnél a szinkron magától hibajelentést küld.
+    sync.onStuck = bugReporter.send;
     await sync.initialize();
     final work = WorkService(api, local, sync)..startAutoRefresh(() => auth.isSignedIn);
     final location = LocationService(api, local, work)..initialize();
@@ -55,6 +60,7 @@ class AppServices {
       location: location,
       push: push,
       activity: activity,
+      bugReporter: bugReporter,
     );
   }
 }
