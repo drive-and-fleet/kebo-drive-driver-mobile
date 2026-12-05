@@ -60,7 +60,12 @@ jobs:
         run: |
           last=$(git describe --tags --abbrev=0 --match 'v[0-9]*' 2>/dev/null || echo v1.0.0)
           VERSION="${last#v}"
-          flutter build apk --release --dart-define-from-file=config/teszt.json --build-name="$VERSION" --build-number="${{ github.run_number }}"
+          # A GitHub gépén a Gradle néha nem tudja letölteni a pluginokat (hálózati hiba): legfeljebb 3 próba.
+          for try in 1 2 3; do
+            flutter build apk --release --dart-define-from-file=config/teszt.json --build-name="$VERSION" --build-number="${{ github.run_number }}" && break
+            [ "$try" = 3 ] && exit 1
+            echo "::warning::Az Android build nem sikerült, újrapróbálom ($try/3)…"; sleep 30
+          done
           mv build/app/outputs/flutter-apk/app-release.apk ff-teszt.apk
           aapt=$(ls "$ANDROID_HOME"/build-tools/*/aapt | tail -1)
           pkg=$("$aapt" dump badging ff-teszt.apk | head -1)

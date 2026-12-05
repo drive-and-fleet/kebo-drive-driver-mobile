@@ -93,7 +93,12 @@ jobs:
       - name: AAB
         if: steps.v.outputs.skip != 'true'
         run: |
-          flutter build appbundle --release --dart-define-from-file=config/ci.json --build-name="${{ steps.v.outputs.version }}" --build-number="${{ steps.v.outputs.num }}"
+          # A GitHub gépén a Gradle néha nem tudja letölteni a pluginokat (hálózati hiba): legfeljebb 3 próba.
+          for try in 1 2 3; do
+            flutter build appbundle --release --dart-define-from-file=config/ci.json --build-name="${{ steps.v.outputs.version }}" --build-number="${{ steps.v.outputs.num }}" && break
+            [ "$try" = 3 ] && exit 1
+            echo "::warning::Az Android build nem sikerült, újrapróbálom ($try/3)…"; sleep 30
+          done
           mv build/app/outputs/bundle/release/app-release.aab "flottafuvar-sofor-${{ steps.v.outputs.version }}.aab"
       - name: Hirdetésazonosító-engedély ellenőrzése (AD_ID nem lehet a manifestben)
         if: steps.v.outputs.skip != 'true'

@@ -95,7 +95,12 @@ jobs:
           fi
       - name: APK
         run: |
-          flutter build apk --release --dart-define-from-file=config/ci.json --build-name="$VERSION" --build-number="${{ github.run_number }}"
+          # A GitHub gépén a Gradle néha nem tudja letölteni a pluginokat (hálózati hiba): legfeljebb 3 próba.
+          for try in 1 2 3; do
+            flutter build apk --release --dart-define-from-file=config/ci.json --build-name="$VERSION" --build-number="${{ github.run_number }}" && break
+            [ "$try" = 3 ] && exit 1
+            echo "::warning::Az Android build nem sikerült, újrapróbálom ($try/3)…"; sleep 30
+          done
           mv build/app/outputs/flutter-apk/app-release.apk "flottafuvar-sofor-$VERSION.apk"
       - uses: actions/upload-artifact@v7
         with:
