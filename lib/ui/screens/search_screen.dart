@@ -72,7 +72,13 @@ class SearchScreenState extends State<SearchScreen> {
     try {
       final results = await widget.services.work.availableLegs(plate: '');
       log.info('work', 'Szabad fuvarok: ${results.length}');
-      if (mounted) setState(() => _results = results);
+      if (mounted) {
+        setState(() {
+          _results = results;
+          // Ami újra a szabad fuvarok között van (pl. az iroda levette rólad), az már nem a tiéd.
+          _claimed.removeWhere((key) => results.any((leg) => leg.legKey == key));
+        });
+      }
     } catch (e) {
       log.warn('work', 'Szabad fuvarok nem töltődtek be', e);
       if (mounted) setState(() => _message = 'A szabad fuvarok listája internetkapcsolatot igényel. $e');

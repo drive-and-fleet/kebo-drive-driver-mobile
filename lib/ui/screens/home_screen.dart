@@ -73,6 +73,7 @@ class _HomeScreenState extends State<HomeScreen> {
     HomeScreen.tabRequest.addListener(_onTabRequest);
     log.debug('ui', 'Fül: ${_tabs[_index]}');
     _loadRunning();
+    unawaited(_loadWho());
     final push = widget.services.push;
     push.openLeg.addListener(_openFromPush);
     push.foregroundMessage.addListener(_showForeground);
@@ -147,6 +148,17 @@ class _HomeScreenState extends State<HomeScreen> {
     }
   }
 
+  /// A sofőr szolgálatai a menü fejlécéhez (hálózattal frissen, offline a tárolt lista).
+  List<String> _services = const [];
+  Future<void> _loadWho() async {
+    try {
+      final services = await widget.services.work.myServices();
+      if (mounted) setState(() => _services = [for (final s in services) s['name'] ?? ''].where((n) => n.isNotEmpty).toList());
+    } catch (e) {
+      log.warn('ui', 'A sofőrszolgálatok nem töltődtek be a menühöz', e);
+    }
+  }
+
   void _menu(String action) {
     if (action == 'logout') {
       unawaited(confirmSignOut(context, widget.services));
@@ -202,13 +214,24 @@ class _HomeScreenState extends State<HomeScreen> {
           ),
           PopupMenuButton<String>(
             onSelected: _menu,
-            itemBuilder: (_) => const [
-              PopupMenuItem(value: 'transfers', child: ListTile(leading: Icon(Icons.swap_horiz), title: Text('Átadások'))),
-              PopupMenuItem(value: 'sync', child: ListTile(leading: Icon(Icons.cloud_outlined), title: Text('Szinkron'))),
-              PopupMenuItem(value: 'bug', child: ListTile(leading: Icon(Icons.bug_report_outlined), title: Text('Hibajelentés'))),
-              PopupMenuDivider(),
-              PopupMenuItem(value: 'logout', child: ListTile(leading: Icon(Icons.logout, color: AppColors.signalRed), title: Text('Kijelentkezés', style: TextStyle(color: AppColors.signalRed)))),
-              PopupMenuItem(value: 'delete', child: ListTile(leading: Icon(Icons.person_remove_outlined, color: AppColors.signalRed), title: Text('Fiók törlése', style: TextStyle(color: AppColors.signalRed)))),
+            onOpened: () => unawaited(_loadWho()),
+            itemBuilder: (_) => [
+              // Ki van belépve, és melyik sofőrszolgálat(ok)hoz tartozik.
+              PopupMenuItem<String>(
+                enabled: false,
+                child: ListTile(
+                  leading: const Icon(Icons.badge_outlined),
+                  title: Text(widget.services.auth.session?.displayName ?? 'Sofőr', style: const TextStyle(fontWeight: FontWeight.w600, color: AppColors.ink900)),
+                  subtitle: Text(_services.isEmpty ? 'Sofőrszolgálat: –' : 'Sofőrszolgálat: ${_services.join(', ')}'),
+                ),
+              ),
+              const PopupMenuDivider(),
+              const PopupMenuItem(value: 'transfers', child: ListTile(leading: Icon(Icons.swap_horiz), title: Text('Átadások'))),
+              const PopupMenuItem(value: 'sync', child: ListTile(leading: Icon(Icons.cloud_outlined), title: Text('Szinkron'))),
+              const PopupMenuItem(value: 'bug', child: ListTile(leading: Icon(Icons.bug_report_outlined), title: Text('Hibajelentés'))),
+              const PopupMenuDivider(),
+              const PopupMenuItem(value: 'logout', child: ListTile(leading: Icon(Icons.logout, color: AppColors.signalRed), title: Text('Kijelentkezés', style: TextStyle(color: AppColors.signalRed)))),
+              const PopupMenuItem(value: 'delete', child: ListTile(leading: Icon(Icons.person_remove_outlined, color: AppColors.signalRed), title: Text('Fiók törlése', style: TextStyle(color: AppColors.signalRed)))),
             ],
           ),
         ],
