@@ -152,6 +152,10 @@ class _HomeScreenState extends State<HomeScreen> {
       unawaited(confirmSignOut(context, widget.services));
       return;
     }
+    if (action == 'delete') {
+      unawaited(confirmDeleteAccount(context, widget.services));
+      return;
+    }
     log.info('ui', 'Képernyő: ${const {'transfers': 'Átadások', 'sync': 'Szinkron'}[action] ?? 'Hibajelentés'}');
     final page = switch (action) {
       'transfers' => TransfersScreen(services: widget.services),
@@ -204,6 +208,7 @@ class _HomeScreenState extends State<HomeScreen> {
               PopupMenuItem(value: 'bug', child: ListTile(leading: Icon(Icons.bug_report_outlined), title: Text('Hibajelentés'))),
               PopupMenuDivider(),
               PopupMenuItem(value: 'logout', child: ListTile(leading: Icon(Icons.logout, color: AppColors.signalRed), title: Text('Kijelentkezés', style: TextStyle(color: AppColors.signalRed)))),
+              PopupMenuItem(value: 'delete', child: ListTile(leading: Icon(Icons.person_remove_outlined, color: AppColors.signalRed), title: Text('Fiók törlése', style: TextStyle(color: AppColors.signalRed)))),
             ],
           ),
         ],

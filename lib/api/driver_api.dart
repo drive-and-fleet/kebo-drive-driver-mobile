@@ -46,6 +46,11 @@ class DriverApi {
   Future<List<dynamic>> forms(String serviceOrgId) async =>
       (await _http.get('/api/v1/driver/services/$serviceOrgId/forms', token: await _token())) as List<dynamic>;
 
+  /// A sofőr saját fiókjának törlése: utána nem lehet vele belépni, az adatok megmaradnak.
+  Future<void> deleteAccount() async {
+    await _http.post('/api/v1/driver/auth/delete-account', token: await _token());
+  }
+
   /// Hibajelentés a naplóval; a válasz a jelentés azonosítója.
   Future<String> submitBugReport(Map<String, dynamic> body) async {
     final result = await _http.post('/api/v1/driver/bug-reports', token: await _token(), body: body) as Map<String, dynamic>;

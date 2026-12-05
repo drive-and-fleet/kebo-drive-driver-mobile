@@ -1,24 +1,13 @@
 import 'package:flutter/material.dart';
 
+import '../api/http_api.dart';
 import '../services/app_services.dart';
 import 'theme.dart';
 
 /// Kijelentkezés megerősítéssel. Amíg van a telefonon fel nem töltött adat, nem enged
 /// kijelentkezni (az elveszne); egyébként rákérdez, és csak „Kijelentkezés”-re lép ki.
 Future<void> confirmSignOut(BuildContext context, AppServices services) async {
-  final pending = await services.local.pendingCount();
-  if (!context.mounted) return;
-  if (pending > 0) {
-    await showDialog<void>(
-      context: context,
-      builder: (ctx) => AlertDialog(
-        title: const Text('Előbb szinkronizálni kell'),
-        content: Text('$pending művelet még csak ezen a készüléken van. Adatvédelmi okból addig nem lehet kijelentkezni, amíg ezek nincsenek biztonságosan a szerveren.'),
-        actions: [TextButton(onPressed: () => Navigator.pop(ctx), child: const Text('OK'))],
-      ),
-    );
-    return;
-  }
+  if (await _blockedByPending(context, services, 'kijelentkezni')) return;
   final name = services.auth.session?.displayName;
   final ok = await showDialog<bool>(
     context: context,
@@ -43,10 +32,85 @@ Future<void> confirmSignOut(BuildContext context, AppServices services) async {
     if (context.mounted) await confirmSignOut(context, services);
     return;
   }
-  if (context.mounted) Navigator.of(context).popUntil((route) => route.isFirst);
+  if (context.mounted) await _signOutNow(context, services);
+}
+
+/// Igaz, ha a telefonon még fel nem töltött adat van – ilyenkor szól, és a művelet elmarad.
+Future<bool> _blockedByPending(BuildContext context, AppServices services, String what) async {
+  final pending = await services.local.pendingCount();
+  if (!context.mounted) return true;
+  if (pending == 0) return false;
+  await showDialog<void>(
+    context: context,
+    builder: (ctx) => AlertDialog(
+      title: const Text('Előbb szinkronizálni kell'),
+      content: Text('$pending művelet még csak ezen a készüléken van. Adatvédelmi okból addig nem lehet $what, amíg ezek nincsenek biztonságosan a szerveren.'),
+      actions: [TextButton(onPressed: () => Navigator.pop(ctx), child: const Text('OK'))],
+    ),
+  );
+  return true;
+}
+
+Future<void> _signOutNow(BuildContext context, AppServices services) async {
+  Navigator.of(context).popUntil((route) => route.isFirst);
   // A telefon többé nem kap értesítést és nem küld helyzetet ennek a sofőrnek.
   await services.push.signOut();
   await services.location.signOut();
   await services.local.clearDriverData();
   await services.auth.signOut();
+}
+
+/// Fiók törlése megerősítéssel. A szerveren semmi nem törlődik: a fiókkal többé nem
+/// lehet belépni, a fuvarok és jegyzőkönyvek a megőrzési ideig megmaradnak. Fel nem
+/// töltött adat vagy le nem zárt, hozzá rendelt út mellett nem enged törölni.
+Future<void> confirmDeleteAccount(BuildContext context, AppServices services) async {
+  if (await _blockedByPending(context, services, 'törölni a fiókot')) return;
+  final ok = await showDialog<bool>(
+    context: context,
+    builder: (ctx) => AlertDialog(
+      title: const Text('Biztosan törlöd a fiókodat?'),
+      content: const Text(
+        'A törlés után ezzel a fiókkal többé nem tudsz belépni, és nem kapsz új fuvart. '
+        'Ez nem vonható vissza.\n\n'
+        'Az eddigi fuvaraid, jegyzőkönyveid és aláírásaid megmaradnak a megrendelőnél és a sofőrszolgálatnál, '
+        'mert a fuvarok bizonyítékai; ezeket a jogszabályi megőrzési idő (5 év) után anonimizáljuk.',
+      ),
+      actions: [
+        TextButton(onPressed: () => Navigator.pop(ctx, false), child: const Text('Mégsem')),
+        FilledButton(
+          style: FilledButton.styleFrom(backgroundColor: AppColors.signalRed),
+          onPressed: () => Navigator.pop(ctx, true),
+          child: const Text('Fiók törlése'),
+        ),
+      ],
+    ),
+  );
+  if (ok != true || !context.mounted) return;
+  if (await _blockedByPending(context, services, 'törölni a fiókot')) return;
+  try {
+    await services.api.deleteAccount();
+  } catch (e) {
+    if (!context.mounted) return;
+    await showDialog<void>(
+      context: context,
+      builder: (ctx) => AlertDialog(
+        title: const Text('A fiók nem törölhető'),
+        content: Text(e is ApiException && e.statusCode != 0
+            ? e.message
+            : 'Nincs kapcsolat a szerverrel. Próbáld újra, amikor van internet.'),
+        actions: [TextButton(onPressed: () => Navigator.pop(ctx), child: const Text('OK'))],
+      ),
+    );
+    return;
+  }
+  if (!context.mounted) return;
+  await showDialog<void>(
+    context: context,
+    builder: (ctx) => AlertDialog(
+      title: const Text('A fiókodat töröltük'),
+      content: const Text('Ezzel a fiókkal többé nem lehet belépni. Köszönjük a munkádat!'),
+      actions: [TextButton(onPressed: () => Navigator.pop(ctx), child: const Text('OK'))],
+    ),
+  );
+  if (context.mounted) await _signOutNow(context, services);
 }
