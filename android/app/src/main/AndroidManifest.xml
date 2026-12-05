@@ -20,6 +20,10 @@
         android:label="${appLabel}"
         android:name="${applicationName}"
         android:icon="@mipmap/ic_launcher">
+        <!-- Facebook SDK (a Facebook-belépés csomagja): ne gyűjtsön hirdetésazonosítót, és ne
+             naplózzon magától alkalmazás-eseményeket. A belépést nem érinti. -->
+        <meta-data android:name="com.facebook.sdk.AdvertiserIDCollectionEnabled" android:value="false" />
+        <meta-data android:name="com.facebook.sdk.AutoLogAppEventsEnabled" android:value="false" />
         <activity
             android:name=".MainActivity"
             android:exported="true"
