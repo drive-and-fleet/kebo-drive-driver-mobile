@@ -108,9 +108,9 @@ class _LoginScreenState extends State<LoginScreen> {
               child: Column(
                 crossAxisAlignment: CrossAxisAlignment.stretch,
                 children: [
-                  // A FlottaFuvar logó (autó + felirat), a sötét panelen a fehér változat.
+                  // Az FF Sofőr logó (FlottaFuvar jel + felirat), a sötét panelen a fehér változat.
                   Center(
-                    child: Image.asset('assets/brand/flottafuvar-logo-white.png', height: 40, semanticLabel: 'FlottaFuvar'),
+                    child: Image.asset('assets/brand/ff-sofor-logo-white.png', height: 36, semanticLabel: 'FF Sofőr'),
                   ),
                   const SizedBox(height: 12),
                   const Text('Sofőr alkalmazás', textAlign: TextAlign.center, style: TextStyle(color: AppColors.panelDim, fontSize: AppText.secondary)),

@@ -201,7 +201,7 @@ opciót; iPhone-on Xcode-ban kell egyszer aláírni az alkalmazást (Signing & C
 - Név: **Drive and Fleet Sofőr** (`android/app/src/main/AndroidManifest.xml` → `android:label`,
   `ios/Runner/Info.plist` → `CFBundleDisplayName`, `lib/app.dart` → `title`).
 - Ikon: a forrás az `assets/icon/` mappában (`icon.svg` → `icon.png` a teljes ikon,
-  `icon_foreground.*` az Android adaptív ikon előtere, háttérszín `#0C1820`).
+  `icon_foreground.*` az Android adaptív ikon előtere, háttérszín `#6DB3F2`; az ikon a FlottaFuvar arculati csomagból jön, a `ic_launcher_foreground.xml` vektoros).
   Módosítás után az összes méret újragenerálása:
 
   ```bash

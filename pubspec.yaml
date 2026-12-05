@@ -44,7 +44,7 @@ dev_dependencies:
 flutter:
   uses-material-design: true
   assets:
-    - assets/brand/flottafuvar-logo-white.png
+    - assets/brand/ff-sofor-logo-white.png
   # A webes admin és az irodai app betűi (Google Fonts, SIL Open Font License).
   fonts:
     - family: Barlow
