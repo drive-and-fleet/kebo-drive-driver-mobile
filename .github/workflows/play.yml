@@ -95,6 +95,27 @@ jobs:
         run: |
           flutter build appbundle --release --dart-define-from-file=config/ci.json --build-name="${{ steps.v.outputs.version }}" --build-number="${{ steps.v.outputs.num }}"
           mv build/app/outputs/bundle/release/app-release.aab "flottafuvar-sofor-${{ steps.v.outputs.version }}.aab"
+      - name: Hirdetésazonosító-engedély ellenőrzése (AD_ID nem lehet a manifestben)
+        if: steps.v.outputs.skip != 'true'
+        run: |
+          report=$(find build/app/outputs/logs -name 'manifest-merger-*release-report.txt' | head -1)
+          merged=$(find build/app/intermediates -path '*release*' -name AndroidManifest.xml -path '*merged_manifest*' | head -1)
+          echo "Jelentés: $report"; echo "Összevont manifest: $merged"
+          # Honnan jönne (a jelentés a kivett elemnél is megnevezi a forrást):
+          grep -n -A3 -E 'AD_ID|ADSERVICES' "$report" | head -40 || true
+          [ -n "$merged" ] || { echo "::error::Nem található az összevont release manifest."; exit 1; }
+          if grep -E 'permission\.(AD_ID|ACCESS_ADSERVICES_[A-Z_]+)' "$merged"; then
+            echo "::error::Az összevont release manifest hirdetésazonosító-engedélyt tartalmaz."; exit 1
+          fi
+          # A kész AAB-ban lévő (bináris) manifest is: ez megy a Play-be.
+          aab="flottafuvar-sofor-${{ steps.v.outputs.version }}.aab"
+          unzip -p "$aab" base/manifest/AndroidManifest.xml > /tmp/aab-manifest.pb
+          [ -s /tmp/aab-manifest.pb ] || { echo "::error::Az AAB manifestje nem olvasható."; exit 1; }
+          if grep -a -o -E 'permission\.(AD_ID|ACCESS_ADSERVICES_[A-Z_]+)' /tmp/aab-manifest.pb; then
+            echo "::error::Az AAB manifestje hirdetésazonosító-engedélyt tartalmaz."; exit 1
+          fi
+          grep -a -c 'android.permission.INTERNET' /tmp/aab-manifest.pb >/dev/null || { echo "::error::Az AAB manifest ellenőrzése nem megbízható."; exit 1; }
+          echo "Rendben: az összevont release manifestben nincs AD_ID / ADSERVICES engedély." | tee -a "$GITHUB_STEP_SUMMARY"
       - if: steps.v.outputs.skip != 'true'
         uses: actions/upload-artifact@v7
         with:
