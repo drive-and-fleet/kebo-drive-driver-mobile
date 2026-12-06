@@ -231,6 +231,8 @@ class _HomeScreenState extends State<HomeScreen> {
               const PopupMenuItem(value: 'bug', child: ListTile(leading: Icon(Icons.bug_report_outlined), title: Text('Hibajelentés'))),
               const PopupMenuDivider(),
               const PopupMenuItem(value: 'logout', child: ListTile(leading: Icon(Icons.logout, color: AppColors.signalRed), title: Text('Kijelentkezés', style: TextStyle(color: AppColors.signalRed)))),
+              // Külön blokkban, hogy ne lehessen a kijelentkezés helyett véletlenül megnyomni.
+              const PopupMenuDivider(height: 24),
               const PopupMenuItem(value: 'delete', child: ListTile(leading: Icon(Icons.person_remove_outlined, color: AppColors.signalRed), title: Text('Fiók törlése', style: TextStyle(color: AppColors.signalRed)))),
             ],
           ),

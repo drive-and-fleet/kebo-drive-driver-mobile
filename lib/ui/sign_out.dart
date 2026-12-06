@@ -65,25 +65,12 @@ Future<void> _signOutNow(BuildContext context, AppServices services) async {
 /// töltött adat vagy le nem zárt, hozzá rendelt út mellett nem enged törölni.
 Future<void> confirmDeleteAccount(BuildContext context, AppServices services) async {
   if (await _blockedByPending(context, services, 'törölni a fiókot')) return;
+  // Two steps on purpose: the delete button only works after typing TÖRLÉS, so a slip
+  // of the finger in the menu cannot delete the account.
   final ok = await showDialog<bool>(
     context: context,
-    builder: (ctx) => AlertDialog(
-      title: const Text('Biztosan törlöd a fiókodat?'),
-      content: const Text(
-        'A törlés után ezzel a fiókkal többé nem tudsz belépni, és nem kapsz új fuvart. '
-        'Ez nem vonható vissza.\n\n'
-        'Az eddigi fuvaraid, jegyzőkönyveid és aláírásaid megmaradnak a megrendelőnél és a sofőrszolgálatnál, '
-        'mert a fuvarok bizonyítékai; ezeket a jogszabályi megőrzési idő (5 év) után anonimizáljuk.',
-      ),
-      actions: [
-        TextButton(onPressed: () => Navigator.pop(ctx, false), child: const Text('Mégsem')),
-        FilledButton(
-          style: FilledButton.styleFrom(backgroundColor: AppColors.signalRed),
-          onPressed: () => Navigator.pop(ctx, true),
-          child: const Text('Fiók törlése'),
-        ),
-      ],
-    ),
+    barrierDismissible: false,
+    builder: (ctx) => const _DeleteAccountDialog(),
   );
   if (ok != true || !context.mounted) return;
   if (await _blockedByPending(context, services, 'törölni a fiókot')) return;
@@ -113,4 +100,58 @@ Future<void> confirmDeleteAccount(BuildContext context, AppServices services) as
     ),
   );
   if (context.mounted) await _signOutNow(context, services);
+}
+
+class _DeleteAccountDialog extends StatefulWidget {
+  const _DeleteAccountDialog();
+
+  @override
+  State<_DeleteAccountDialog> createState() => _DeleteAccountDialogState();
+}
+
+class _DeleteAccountDialogState extends State<_DeleteAccountDialog> {
+  final _typed = TextEditingController();
+
+  @override
+  void dispose() {
+    _typed.dispose();
+    super.dispose();
+  }
+
+  bool get _confirmed => _typed.text.trim().toUpperCase() == 'TÖRLÉS';
+
+  @override
+  Widget build(BuildContext context) {
+    return AlertDialog(
+      title: const Text('Biztosan törlöd a fiókodat?'),
+      content: SingleChildScrollView(
+        child: Column(mainAxisSize: MainAxisSize.min, crossAxisAlignment: CrossAxisAlignment.start, children: [
+          const Text(
+            'A törlés után ezzel a fiókkal többé nem tudsz belépni, és nem kapsz új fuvart. '
+            'Ez nem vonható vissza.\n\n'
+            'Az eddigi fuvaraid, jegyzőkönyveid és aláírásaid megmaradnak a megrendelőnél és a sofőrszolgálatnál, '
+            'mert a fuvarok bizonyítékai; ezeket a jogszabályi megőrzési idő (5 év) után anonimizáljuk.',
+          ),
+          const SizedBox(height: 16),
+          const Text('Ha biztosan törölni akarod, írd be ide: TÖRLÉS', style: TextStyle(fontWeight: FontWeight.w600)),
+          const SizedBox(height: 8),
+          TextField(
+            controller: _typed,
+            textCapitalization: TextCapitalization.characters,
+            autocorrect: false,
+            decoration: const InputDecoration(hintText: 'TÖRLÉS'),
+            onChanged: (_) => setState(() {}),
+          ),
+        ]),
+      ),
+      actions: [
+        FilledButton(onPressed: () => Navigator.pop(context, false), child: const Text('Mégsem')),
+        TextButton(
+          style: TextButton.styleFrom(foregroundColor: AppColors.signalRed),
+          onPressed: _confirmed ? () => Navigator.pop(context, true) : null,
+          child: const Text('Fiók végleges törlése'),
+        ),
+      ],
+    );
+  }
 }
