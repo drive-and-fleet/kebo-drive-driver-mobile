@@ -267,19 +267,19 @@ void main() {
   });
 
   test('a lezárt jegyzőkönyv függő javítása sem vész el, ha a fuvart közben lezárták', () async {
-    await local.cacheLegs([_leg('CORR', 'IN_PROGRESS')]);
+    await local.cacheLegs([_leg('CORR2', 'IN_PROGRESS')]);
     final db = await LocalDatabase.instance.database;
     final now = DateTime.now().toUtc().toIso8601String();
     await db.insert('local_inspection', {
-      'local_id': 'cp1', 'server_id': '77', 'leg_key': 'CORR', 'form_type_id': 'f1', 'inspection_type': 'PICKUP',
+      'local_id': 'cp1', 'server_id': '77', 'leg_key': 'CORR2', 'form_type_id': 'f1', 'inspection_type': 'PICKUP',
       'status': 'SYNCED', 'created_at': now, 'updated_at': now,
     });
     await db.insert('sync_operation', {
-      'id': 'co1', 'operation_type': 'CORRECT_INSPECTION', 'entity_id': 'cp1', 'leg_key': 'CORR', 'state': 'PENDING', 'attempts': 0,
+      'id': 'co1', 'operation_type': 'CORRECT_INSPECTION', 'entity_id': 'cp1', 'leg_key': 'CORR2', 'state': 'PENDING', 'attempts': 0,
       'payload': jsonEncode({'reason': 'elírtam a km-t', 'deviceOperationId': 'x'}), 'created_at': now, 'updated_at': now,
     });
-    expect(await local.convertLegToRejectedCopies('CORR', reasonCode: 'LEG_NOT_ASSIGNED', message: 'lezárták'), 1);
-    final op = (await db.query('sync_operation', where: "leg_key = 'CORR' AND state = 'PENDING'")).single;
+    expect(await local.convertLegToRejectedCopies('CORR2', reasonCode: 'LEG_NOT_ASSIGNED', message: 'lezárták'), 1);
+    final op = (await db.query('sync_operation', where: "leg_key = 'CORR2' AND state = 'PENDING'")).single;
     expect(op['operation_type'], 'UPLOAD_REJECTED_COPY');
     final meta = jsonDecode('${op['payload']}') as Map;
     expect(meta['kind'], 'CORRECTION');
