@@ -470,6 +470,8 @@ class SyncService extends ChangeNotifier {
     final body = draft == null ? <String, dynamic>{} : await local.rejectedCopyPayload(entity);
     if (meta['pendingChanges'] != null) body['pendingChanges'] = meta['pendingChanges'];
     if (meta['message'] != null) body['message'] = meta['message'];
+    if (meta['kind'] != null) body['kind'] = meta['kind'];
+    if (meta['correctionReason'] != null) body['correctionReason'] = meta['correctionReason'];
     final copyId = await api.createRejectedCopy(legKey, {
       'deviceOperationId': 'rej-$entity',
       if (draft != null) 'inspectionType': draft.inspectionType,

@@ -34,7 +34,7 @@ SyncErrorKind classifySyncError(Object error, {bool isSyncWait = false}) {
   final code = _code(error);
   if (error.statusCode == 0) return SyncErrorKind.offline;
   if (error.statusCode == 401) return SyncErrorKind.waitAuth;
-  if (code == 'LEG_NOT_ASSIGNED' || code == 'INSPECTION_EXISTS') return SyncErrorKind.elsewhere;
+  if (code == 'LEG_NOT_ASSIGNED' || code == 'INSPECTION_EXISTS' || code == 'LEG_CLOSED') return SyncErrorKind.elsewhere;
   if (code == 'OTHER_LEG_IN_PROGRESS') return SyncErrorKind.waitOther;
   if (code == 'ACCOUNT_INACTIVE') return SyncErrorKind.waitAuth;
   if (error.statusCode == 403) {

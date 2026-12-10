@@ -1536,8 +1536,15 @@ extension LocalRepositoryConflicts on LocalRepository {
       final ops = await txn.query('sync_operation',
           where: "leg_key = ? AND state IN ('PENDING','RUNNING','ERROR','CONFLICT') AND operation_type <> ?",
           whereArgs: [legKey, conflictOperation], orderBy: 'created_at, rowid');
+      // A lezárt, már fent lévő jegyzőkönyv függő javítása sem vész el: a javított
+      // állapot másolatként megy fel („érvénytelen javítás”).
+      final corrections = {
+        for (final op in ops)
+          if (op['operation_type'] == 'CORRECT_INSPECTION') '${op['entity_id']}': _decode(op['payload']),
+      };
       final inspections = await txn.query('local_inspection',
-          where: "leg_key = ? AND status NOT IN ('SYNCED','REJECTED')", whereArgs: [legKey], orderBy: 'created_at');
+          where: "leg_key = ? AND (status NOT IN ('SYNCED','REJECTED') OR local_id IN (${List.filled(corrections.length, '?').join(',')}${corrections.isEmpty ? "''" : ''}))",
+          whereArgs: [legKey, ...corrections.keys], orderBy: 'created_at');
       if (ops.isEmpty && inspections.isEmpty) return 0;
       const labels = {'UPDATE_VEHICLE': 'Autó adatainak módosítása', 'RESCHEDULE_LEG': 'Felvételi időpont módosítása'};
       final changes = [
@@ -1551,7 +1558,7 @@ extension LocalRepositoryConflicts on LocalRepository {
             where: 'id = ?', whereArgs: [op['id']]);
       }
       var count = 0;
-      Future<void> enqueue(String entityId, bool withChanges) async {
+      Future<void> enqueue(String entityId, bool withChanges, {Object? correction}) async {
         await txn.insert('sync_operation', {
           'id': LocalRepository._uuid.v4(),
           'operation_type': conflictOperation,
@@ -1560,7 +1567,13 @@ extension LocalRepositoryConflicts on LocalRepository {
           'state': 'PENDING',
           'attempts': 0,
           'last_error': null,
-          'payload': jsonEncode({'reasonCode': reasonCode, 'message': message, if (withChanges && changes.isNotEmpty) 'pendingChanges': changes}),
+          'payload': jsonEncode({
+            'reasonCode': reasonCode,
+            'message': message,
+            if (withChanges && changes.isNotEmpty) 'pendingChanges': changes,
+            if (correction != null) 'kind': 'CORRECTION',
+            if (correction is Map && correction['reason'] != null) 'correctionReason': correction['reason'],
+          }),
           'created_at': now,
           'updated_at': now,
         });
@@ -1569,7 +1582,7 @@ extension LocalRepositoryConflicts on LocalRepository {
       for (var i = 0; i < inspections.length; i++) {
         final id = '${inspections[i]['local_id']}';
         await txn.update('local_inspection', {'status': 'REJECTED', 'updated_at': now}, where: 'local_id = ?', whereArgs: [id]);
-        await enqueue(id, i == 0);
+        await enqueue(id, i == 0, correction: corrections.containsKey(id) ? (corrections[id] ?? true) : null);
       }
       if (inspections.isEmpty && changes.isNotEmpty) await enqueue('chg-${LocalRepository._uuid.v4()}', true);
       await txn.update('cached_leg', {'status': 'REVOKED', 'updated_at': now}, where: 'leg_key = ?', whereArgs: [legKey]);

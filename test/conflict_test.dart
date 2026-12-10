@@ -15,6 +15,7 @@ void main() {
     test('a máshol lezárt vagy már nem a sofőré lévő fuvar: félreteszi, nem próbálkozik végtelenül', () {
       expect(classifySyncError(const ApiException(409, 'x', body: {'code': 'INSPECTION_EXISTS'})), SyncErrorKind.elsewhere);
       expect(classifySyncError(const ApiException(409, 'x', body: {'code': 'LEG_NOT_ASSIGNED'})), SyncErrorKind.elsewhere);
+      expect(classifySyncError(const ApiException(409, 'x', body: {'code': 'LEG_CLOSED'})), SyncErrorKind.elsewhere);
       // A régi szerver ugyanezt 403-mal mondta: ez okozta a tablet végtelen próbálkozását.
       expect(classifySyncError(const ApiException(403, 'Ez az út már nem hozzád tartozik.', body: {'detail': 'driver is not assigned to current leg'})),
           SyncErrorKind.elsewhere);
