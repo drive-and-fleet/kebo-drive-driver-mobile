@@ -258,6 +258,43 @@ class DriverApi {
     await _http.post('/api/v1/driver/devices/seen', token: await _token());
   }
 
+  // ── több készülék: állapot-ellenőrzés, elutasított másolat, készüléknapló ──
+
+  /// Mi lett egy úttal ennél a sofőrnél: MINE | DONE | CANCELLED | FAILED | NOT_MINE | UNKNOWN,
+  /// és a lezárt átvétel/leadás (mikor, melyik készüléken, ő-e). Rövid időkorláttal hívandó.
+  Future<Map<String, dynamic>> legState(String legKey) async =>
+      Map<String, dynamic>.from(await _http.get('/api/v1/driver/legs/$legKey/state', token: await _token()) as Map);
+
+  /// Ugyanez több útra (a munkalistából eltűnt utak oka).
+  Future<List<Map<String, dynamic>>> legStates(List<String> legKeys) async =>
+      ((await _http.post('/api/v1/driver/legs/states', token: await _token(), body: {'legKeys': legKeys})) as List<dynamic>)
+          .map((e) => Map<String, dynamic>.from(e as Map))
+          .toList();
+
+  /// A készüléken maradt, el nem fogadott munka (pl. a másik készüléken már lezárt
+  /// jegyzőkönyv) felküldése, hogy ne vesszen el. Idempotens a [deviceOperationId]-re.
+  Future<String> createRejectedCopy(String legKey, Map<String, dynamic> body) async {
+    final raw = await _http.post('/api/v1/driver/legs/$legKey/rejected-copies', token: await _token(), body: body) as Map;
+    return '${raw['id']}';
+  }
+
+  Future<Map<String, dynamic>> presignRejected(String copyId, String objectName, String contentType) async =>
+      Map<String, dynamic>.from(await _http.post('/api/v1/driver/rejected-copies/$copyId/uploads/presign',
+          token: await _token(), body: {'objectName': objectName, 'contentType': contentType}) as Map);
+
+  Future<void> completeRejected(String copyId, List<Map<String, dynamic>> media) async {
+    await _http.post('/api/v1/driver/rejected-copies/$copyId/complete', token: await _token(), body: {'media': media});
+  }
+
+  /// A készülék naplójának egy (gzip) darabja.
+  Future<void> uploadLog({required String gzipBase64, String? fromTs, String? toTs}) async {
+    await _http.post('/api/v1/driver/devices/logs', token: await _token(), body: {
+      'gzipBase64': gzipBase64,
+      if (fromTs != null) 'fromTs': fromTs,
+      if (toTs != null) 'toTs': toTs,
+    });
+  }
+
   /// Egy köteg mért pont; a válasz: élő mód van-e, és mikor jöjjön a következő feltöltés.
   Future<Map<String, dynamic>> uploadLocations(String legKey, List<Map<String, dynamic>> points) async =>
       Map<String, dynamic>.from(await _http.post('/api/v1/driver/legs/$legKey/locations', token: await _token(), body: {'points': points}) as Map);

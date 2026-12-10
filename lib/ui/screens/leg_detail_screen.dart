@@ -34,6 +34,8 @@ class _LegDetailScreenState extends State<LegDetailScreen> {
   bool _dropoffExists = false;
   bool _releasable = false;
   bool _viewLogged = false;
+  /// Miért nem a sofőré már a fuvar (a szerver válasza alapján), ha tudjuk.
+  String? _note;
 
   @override
   void initState() {
@@ -59,6 +61,7 @@ class _LegDetailScreenState extends State<LegDetailScreen> {
     final pickup = await widget.services.local.inspectionForLeg(legKey, 'PICKUP');
     final dropoff = await widget.services.local.inspectionForLeg(legKey, 'DROPOFF');
     final releasable = leg != null && await canRelease(widget.services, leg);
+    final note = await widget.services.local.appState('leg_note:$legKey');
     if (!mounted) return;
     // Tevékenységnapló: egyszer, a rendszámmal (a belső azonosító nem olvasható).
     if (!_viewLogged && leg != null) {
@@ -72,6 +75,7 @@ class _LegDetailScreenState extends State<LegDetailScreen> {
       _pickupExists = pickup != null;
       _dropoffExists = dropoff != null;
       _releasable = releasable;
+      _note = note;
       if (!quiet) _busy = false;
     });
   }
@@ -228,8 +232,8 @@ class _LegDetailScreenState extends State<LegDetailScreen> {
                     margin: const EdgeInsets.only(bottom: 12),
                     padding: const EdgeInsets.all(12),
                     color: AppColors.tintRed,
-                    child: const Text('Ez a fuvar már nem a tiéd (lemondták vagy másnak adták). Szólj az irodának.',
-                        style: TextStyle(color: AppColors.signalRed, fontWeight: FontWeight.w600)),
+                    child: Text(_note ?? 'Ez a fuvar már nem a tiéd ezen a készüléken (máshol lezárták, lemondták vagy másnak adták). A lista frissítése után eltűnik.',
+                        style: const TextStyle(color: AppColors.signalRed, fontWeight: FontWeight.w600)),
                   ),
                 _InfoCard(leg: leg),
                 if (leg.isOutbound || leg.isReturn) ...[

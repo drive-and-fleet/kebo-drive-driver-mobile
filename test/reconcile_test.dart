@@ -218,4 +218,51 @@ void main() {
     });
     await expectLater(local.correctInspection('c2', const {}), throwsA(isA<StateError>()));
   });
+
+  test('máshol lezárt fuvar: a helyi munka elutasított másolatként sorba kerül, a régi műveletek félretéve, a sor nem akad', () async {
+    await local.cacheLegs([_leg('TABLET', 'IN_PROGRESS')]);
+    final db = await LocalDatabase.instance.database;
+    final now = DateTime.now().toUtc().toIso8601String();
+    await db.insert('local_inspection', {
+      'local_id': 'tp1', 'leg_key': 'TABLET', 'form_type_id': 'f1', 'inspection_type': 'PICKUP',
+      'status': 'COMPLETED_LOCAL', 'created_at': now, 'updated_at': now,
+    });
+    for (final (id, type) in [('o1', 'SYNC_INSPECTION'), ('o2', 'START_LEG'), ('o3', 'UPDATE_VEHICLE')]) {
+      await db.insert('sync_operation', {
+        'id': id, 'operation_type': type, 'entity_id': type == 'SYNC_INSPECTION' ? 'tp1' : 'TABLET', 'leg_key': 'TABLET',
+        'state': id == 'o1' ? 'RUNNING' : 'PENDING', 'attempts': 0, 'payload': type == 'UPDATE_VEHICLE' ? jsonEncode({'color': 'Szürke'}) : null,
+        'created_at': now, 'updated_at': now,
+      });
+    }
+
+    final copies = await local.convertLegToRejectedCopies('TABLET', reasonCode: 'INSPECTION_EXISTS', message: 'AEEP451: már lezárták');
+    expect(copies, 1);
+
+    final ops = await db.query('sync_operation', where: "leg_key = 'TABLET'", orderBy: 'rowid');
+    expect(ops.where((o) => o['state'] == 'DONE').map((o) => o['id']), ['o1', 'o2', 'o3']);
+    final pending = ops.where((o) => o['state'] == 'PENDING').toList();
+    expect(pending.single['operation_type'], 'UPLOAD_REJECTED_COPY');
+    expect(pending.single['entity_id'], 'tp1');
+    final meta = jsonDecode('${pending.single['payload']}') as Map;
+    expect(meta['reasonCode'], 'INSPECTION_EXISTS');
+    expect((meta['pendingChanges'] as List).single['type'], 'UPDATE_VEHICLE');
+
+    final inspection = await db.query('local_inspection', where: "local_id = 'tp1'");
+    expect(inspection.single['status'], 'REJECTED');
+    expect((await local.cachedLeg('TABLET'))!.status, 'REVOKED');
+    expect(await local.appState('leg_note:TABLET'), 'AEEP451: már lezárták');
+    // A kilépést csak a másolat feltöltése tartja vissza (az nem vész el), az ütközés nem.
+    expect(await local.pendingCount(), greaterThanOrEqualTo(1));
+
+    final paths = await local.deleteInspectionCompletely('tp1');
+    expect(paths, isEmpty);
+    expect(await db.query('local_inspection', where: "local_id = 'tp1'"), isEmpty);
+    // Második hívás: nincs több helyi munka, nincs új másolat.
+    expect(await local.convertLegToRejectedCopies('TABLET', reasonCode: 'INSPECTION_EXISTS', message: 'x'), 0);
+
+    await local.addConflictNotice('TABLET', 'AEEP451: üzenet');
+    expect((await local.conflictNotices()).single['text'], 'AEEP451: üzenet');
+    await local.dismissConflictNotices();
+    expect(await local.conflictNotices(), isEmpty);
+  });
 }

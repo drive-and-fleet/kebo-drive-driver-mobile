@@ -120,6 +120,20 @@ class TodayScreenState extends State<TodayScreen> {
     // Két, külön görgethető rész: fent a mai fuvarok, vastag elválasztó alatt a
     // nem mai (előjegyzett) fuvarok szürkén. Mindkettő lehúzással frissíthető.
     return Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
+      // Ha a lista régen frissült (nincs hálózat), a sofőr lássa: lehet, hogy közben máshol változott.
+      ValueListenableBuilder<DateTime?>(
+        valueListenable: widget.services.work.lastRefreshAt,
+        builder: (context, last, _) {
+          final age = last == null ? null : DateTime.now().toUtc().difference(last);
+          if (age != null && age < const Duration(minutes: 30)) return const SizedBox.shrink();
+          return Container(
+            color: AppColors.tintAmber,
+            padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 6),
+            child: Text(age == null ? 'A lista még nem frissült a szerverről ezen a készüléken.' : 'Frissítve: ${freshnessText(age)}. Lehúzással frissíthető.',
+                style: const TextStyle(fontWeight: FontWeight.w600)),
+          );
+        },
+      ),
       _SectionBand(text: 'MA (${today.length})', color: AppColors.signalGreen),
       Expanded(
         flex: today.isEmpty ? 2 : 5,

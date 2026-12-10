@@ -5,6 +5,7 @@ import 'package:flutter/material.dart';
 import '../permissions.dart';
 import '../photo_capture.dart';
 
+import '../../local/local_repository.dart';
 import '../../models/models.dart';
 import '../../models/trip_rules.dart';
 import '../../services/app_services.dart';
@@ -77,6 +78,7 @@ class _HomeScreenState extends State<HomeScreen> {
     final push = widget.services.push;
     push.openLeg.addListener(_openFromPush);
     push.foregroundMessage.addListener(_showForeground);
+    widget.services.work.noticeCount.addListener(_showConflictNotices);
     // Bejelentkezés után: értesítési engedély és a telefon regisztrálása (ha a push be van állítva).
     WidgetsBinding.instance.addPostFrameCallback((_) async {
       if (!mounted) return;
@@ -95,7 +97,36 @@ class _HomeScreenState extends State<HomeScreen> {
       unawaited(widget.services.sync.run());
       await push.start(context);
       await widget.services.location.evaluate();
+      // Korábbi, még el nem olvasott ütközés-üzenet (pl. az app újraindult közben).
+      if (mounted) await _showConflictNotices();
     });
+  }
+
+  bool _noticeOpen = false;
+
+  /// Ütközés: a fuvart közben máshol lezárták, vagy már nem a sofőré. Egy ablakban,
+  /// érthetően – amíg el nem olvassa („Rendben”), induláskor újra megjelenik.
+  Future<void> _showConflictNotices() async {
+    if (_noticeOpen || !mounted) return;
+    final notices = await widget.services.local.conflictNotices();
+    if (notices.isEmpty || !mounted) return;
+    _noticeOpen = true;
+    unawaited(_todayKey.currentState?.refresh());
+    log.info('ui', 'Ütközés-üzenet megjelenítve: ${notices.length} db');
+    await showDialog<void>(
+      context: context,
+      builder: (ctx) => AlertDialog(
+        title: const Text('Egy fuvar közben máshol változott'),
+        content: SingleChildScrollView(
+          child: Column(mainAxisSize: MainAxisSize.min, crossAxisAlignment: CrossAxisAlignment.start, children: [
+            for (final n in notices) Padding(padding: const EdgeInsets.only(bottom: 10), child: Text('${n['text']}')),
+          ]),
+        ),
+        actions: [FilledButton(onPressed: () => Navigator.pop(ctx), child: const Text('Rendben'))],
+      ),
+    );
+    await widget.services.local.dismissConflictNotices();
+    _noticeOpen = false;
   }
 
   @override
@@ -105,6 +136,7 @@ class _HomeScreenState extends State<HomeScreen> {
     HomeScreen.tabRequest.removeListener(_onTabRequest);
     widget.services.push.openLeg.removeListener(_openFromPush);
     widget.services.push.foregroundMessage.removeListener(_showForeground);
+    widget.services.work.noticeCount.removeListener(_showConflictNotices);
     super.dispose();
   }
 

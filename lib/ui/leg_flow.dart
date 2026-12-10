@@ -165,6 +165,9 @@ Future<void> openInspection(BuildContext context, AppServices services, DriverLe
     ));
     return;
   }
+  // Több készülék: új jegyzőkönyv előtt a szerver megmondja, hogy a fuvar még a
+  // sofőré-e, és nincs-e már lezárva ez a fázis (pl. a másik készüléken).
+  if (!await _mayOpenNew(context, services, leg, phase) || !context.mounted) return;
   // A sofőr nem választ: a megrendeléshez választott jegyzőkönyv-típust kapja,
   // ha az iroda nem választott, a szolgálat alapértelmezettjét.
   final forms = await services.work.formsFor(leg, activeOnly: true);
@@ -185,6 +188,49 @@ Future<void> openInspection(BuildContext context, AppServices services, DriverLe
   await Navigator.of(context).push(MaterialPageRoute(
     builder: (_) => InspectionEditorScreen(services: services, leg: leg, draftId: draft.localId, form: form),
   ));
+}
+
+/// Megnyitható-e új jegyzőkönyv. Hálózattal a szerver dönt (máshol lezárt fuvarnál
+/// nem nyílik meg); hálózat nélkül, ha a lista több mint egy órája frissült, a sofőr
+/// figyelmeztetést kap, de dolgozhat tovább (offline is el kell tudni végezni a munkát).
+Future<bool> _mayOpenNew(BuildContext context, AppServices services, DriverLeg leg, String phase) async {
+  final check = await services.work.checkBeforeOpen(leg, phase);
+  if (!context.mounted) return false;
+  if (check.blocker != null) {
+    await showDialog<void>(
+      context: context,
+      builder: (ctx) => AlertDialog(
+        title: const Text('Ez a jegyzőkönyv itt nem nyitható meg'),
+        content: Text('${check.blocker}\n\nA lista most frissül.'),
+        actions: [FilledButton(onPressed: () => Navigator.pop(ctx), child: const Text('Rendben'))],
+      ),
+    );
+    return false;
+  }
+  if (check.reached) return true;
+  final last = services.work.lastRefreshAt.value;
+  final age = last == null ? null : DateTime.now().toUtc().difference(last);
+  if (age != null && age < const Duration(hours: 1)) return true;
+  final ok = await showDialog<bool>(
+    context: context,
+    builder: (ctx) => AlertDialog(
+      title: const Text('Nincs kapcsolat a szerverrel'),
+      content: Text('A fuvar adatai ${age == null ? 'még nem frissültek ezen a készüléken' : '${freshnessText(age)} frissültek'}. '
+          'Ha közben másik készüléken dolgoztál ezzel a fuvarral, itt ne töltsd ki.\n\nFolytatod?'),
+      actions: [
+        TextButton(onPressed: () => Navigator.pop(ctx, false), child: const Text('Mégsem')),
+        FilledButton(onPressed: () => Navigator.pop(ctx, true), child: const Text('Folytatom')),
+      ],
+    ),
+  );
+  return ok == true;
+}
+
+/// „9 órája”, „25 perce”, „2 napja”.
+String freshnessText(Duration age) {
+  if (age.inDays >= 1) return '${age.inDays} napja';
+  if (age.inHours >= 1) return '${age.inHours} órája';
+  return '${age.inMinutes < 1 ? 1 : age.inMinutes} perce';
 }
 
 String shortTime(DateTime? t) {

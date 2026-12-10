@@ -102,6 +102,20 @@ class AppLog {
     return _writing;
   }
 
+  /// A két naplófájl külön (a folyamatos naplóküldéshez: a küldés helye fájlonként követhető).
+  Future<({String? previous, String current})> files() async {
+    await flush();
+    String? read(File? file) {
+      try {
+        return file != null && file.existsSync() ? file.readAsStringSync() : null;
+      } catch (_) {
+        return null;
+      }
+    }
+    final current = read(_current);
+    return (previous: read(_previous), current: current ?? (_current == null ? '${_memory.join('\n')}\n' : ''));
+  }
+
   /// A teljes elérhető napló (régebbi fájl + aktuális), a hibajelentéshez.
   Future<String> collect() async {
     await flush();

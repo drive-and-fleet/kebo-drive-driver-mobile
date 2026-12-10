@@ -25,6 +25,9 @@ class HttpApi {
   final String baseUrl;
   final http.Client _client;
 
+  /// Minden API-kérés viszi (a készülék azonosítója és típusa: X-Device-*).
+  final Map<String, String> defaultHeaders = {};
+
   /// Időkorlát nélkül egy félig nyitott mobilkapcsolat örökre megállítaná a
   /// szinkront. Az időtúllépés hálózati hibának számít (statusCode 0).
   static const requestTimeout = Duration(seconds: 30);
@@ -85,6 +88,7 @@ class HttpApi {
     int elapsed() => DateTime.now().difference(started).inMilliseconds;
     try {
       final request = http.Request(method, uri);
+      request.headers.addAll(defaultHeaders);
       request.headers['Accept'] = 'application/json';
       if (token != null && token.isNotEmpty) request.headers['Authorization'] = 'Bearer $token';
       if (body != null) {

@@ -113,6 +113,11 @@ class PushService {
       unawaited(location.goLive(message.data['legKey']?.toString()));
       return;
     }
+    if (kind == 'LEGS_CHANGED') {
+      // A sofőr másik készülékén változott egy fuvar: csendben frissít, nem jelez, a jelvényt nem bántja.
+      unawaited(work.myWork().then((_) {}, onError: (_) {}));
+      return;
+    }
     unawaited(work.myWork().then((_) {}, onError: (_) {}));
     final text = [message.notification?.title, message.notification?.body].whereType<String>().join(': ');
     if (text.isNotEmpty) foregroundMessage.value = text;

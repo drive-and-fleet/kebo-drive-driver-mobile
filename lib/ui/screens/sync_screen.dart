@@ -80,6 +80,11 @@ class _SyncScreenState extends State<SyncScreen> {
         'SYNC_INSPECTION' => 'Jegyzőkönyv feltöltése',
         'START_LEG' => 'Fuvar indítása',
         'COMPLETE_LEG' => 'Fuvar lezárása',
+        'UPLOAD_REJECTED_COPY' => 'Félretett munka mentése az irodának',
+        'UPDATE_VEHICLE' => 'Autó adatainak módosítása',
+        'RESCHEDULE_LEG' => 'Időpont módosítása',
+        'CORRECT_INSPECTION' => 'Jegyzőkönyv javítása',
+        'CREATE_ORDER' => 'Új fuvar létrehozása',
         _ => value,
       };
 

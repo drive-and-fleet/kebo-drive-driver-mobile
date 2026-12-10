@@ -32,6 +32,8 @@ class _FleetDriverAppState extends State<FleetDriverApp> with WidgetsBindingObse
     if (state == AppLifecycleState.paused || state == AppLifecycleState.detached) {
       unawaited(log.flush());
       widget.services.work.onBackground();
+      // Háttérbe kerül: a napló utolsó része egy kérésben felmegy (ha van mit és van hálózat).
+      unawaited(widget.services.logs.maybeSend(interval: const Duration(minutes: 2), why: 'háttér'));
     }
     if (state == AppLifecycleState.resumed) {
       widget.services.work.onForeground();

@@ -1519,3 +1519,182 @@ extension LocalRepositoryEditing on LocalRepository {
     });
   }
 }
+
+/// Több készülék: ha egy fuvart közben másik készüléken lezártak, vagy már nem a
+/// sofőré, a készüléken maradt munka nem vész el és nem akasztja meg a sort:
+/// elutasított másolatként felmegy a szerverre, aztán törlődik a készülékről.
+extension LocalRepositoryConflicts on LocalRepository {
+  static const conflictOperation = 'UPLOAD_REJECTED_COPY';
+  static const _noticesKey = 'conflict_notices';
+
+  /// A fuvar minden függő műveletét félreteszi, a nem feltöltött jegyzőkönyveit
+  /// elutasított másolatként sorba állítja, a fuvart „már nem a tiéd” állapotba
+  /// teszi (az okkal). Visszaadja, hány másolat került sorba. Egy tranzakció.
+  Future<int> convertLegToRejectedCopies(String legKey, {required String reasonCode, required String message}) async {
+    final db = await _db;
+    final created = await db.transaction((txn) async {
+      final ops = await txn.query('sync_operation',
+          where: "leg_key = ? AND state IN ('PENDING','RUNNING','ERROR','CONFLICT') AND operation_type <> ?",
+          whereArgs: [legKey, conflictOperation], orderBy: 'created_at, rowid');
+      final inspections = await txn.query('local_inspection',
+          where: "leg_key = ? AND status NOT IN ('SYNCED','REJECTED')", whereArgs: [legKey], orderBy: 'created_at');
+      if (ops.isEmpty && inspections.isEmpty) return 0;
+      const labels = {'UPDATE_VEHICLE': 'Autó adatainak módosítása', 'RESCHEDULE_LEG': 'Felvételi időpont módosítása'};
+      final changes = [
+        for (final op in ops)
+          if (labels.containsKey(op['operation_type']))
+            {'type': op['operation_type'], 'label': labels[op['operation_type']], 'payload': _decode(op['payload'])},
+      ];
+      final now = DateTime.now().toUtc().toIso8601String();
+      for (final op in ops) {
+        await txn.update('sync_operation', {'state': 'DONE', 'last_error': 'Félretéve: $message', 'updated_at': now},
+            where: 'id = ?', whereArgs: [op['id']]);
+      }
+      var count = 0;
+      Future<void> enqueue(String entityId, bool withChanges) async {
+        await txn.insert('sync_operation', {
+          'id': LocalRepository._uuid.v4(),
+          'operation_type': conflictOperation,
+          'entity_id': entityId,
+          'leg_key': legKey,
+          'state': 'PENDING',
+          'attempts': 0,
+          'last_error': null,
+          'payload': jsonEncode({'reasonCode': reasonCode, 'message': message, if (withChanges && changes.isNotEmpty) 'pendingChanges': changes}),
+          'created_at': now,
+          'updated_at': now,
+        });
+        count++;
+      }
+      for (var i = 0; i < inspections.length; i++) {
+        final id = '${inspections[i]['local_id']}';
+        await txn.update('local_inspection', {'status': 'REJECTED', 'updated_at': now}, where: 'local_id = ?', whereArgs: [id]);
+        await enqueue(id, i == 0);
+      }
+      if (inspections.isEmpty && changes.isNotEmpty) await enqueue('chg-${LocalRepository._uuid.v4()}', true);
+      await txn.update('cached_leg', {'status': 'REVOKED', 'updated_at': now}, where: 'leg_key = ?', whereArgs: [legKey]);
+      return count;
+    });
+    await setAppState('leg_note:$legKey', message);
+    return created;
+  }
+
+  static dynamic _decode(Object? text) {
+    try {
+      return text == null ? null : jsonDecode('$text');
+    } catch (_) {
+      return '$text';
+    }
+  }
+
+  /// Az elutasított másolat olvasható tartalma: a mezők neve és értéke (nem azonosítók),
+  /// sérülések, aláírók, fotók – amit az iroda a weben megnéz.
+  Future<Map<String, dynamic>> rejectedCopyPayload(String localId) async {
+    final db = await _db;
+    final rows = await db.query('local_inspection', where: 'local_id = ?', whereArgs: [localId], limit: 1);
+    if (rows.isEmpty) return {};
+    final i = rows.first;
+    final legRows = await db.query('cached_leg', columns: ['registration_number', 'order_no'], where: 'leg_key = ?', whereArgs: [i['leg_key']], limit: 1);
+    final values = <Map<String, String>>[];
+    final fields = await db.rawQuery('''
+      SELECT v.field_definition_id AS fid, v.value_text, v.value_number, v.value_boolean, v.value_date, v.value_datetime,
+             f.name, f.unit, f.sort_order
+        FROM local_inspection_value v
+   LEFT JOIN cached_form_field f ON f.field_definition_id = v.field_definition_id AND f.form_type_id = ?
+       WHERE v.inspection_local_id = ?
+       ORDER BY f.sort_order''', [i['form_type_id'], localId]);
+    for (final f in fields) {
+      final options = await db.rawQuery('''
+        SELECT o.label FROM local_inspection_value_option s JOIN cached_form_option o ON o.id = s.option_id
+         WHERE s.inspection_local_id = ? AND s.field_definition_id = ? ORDER BY o.sort_order''', [localId, f['fid']]);
+      String value;
+      if (options.isNotEmpty) {
+        value = options.map((o) => '${o['label']}').join(', ');
+      } else if (f['value_boolean'] != null) {
+        value = f['value_boolean'] == 1 ? 'Igen' : 'Nem';
+      } else if (f['value_number'] != null) {
+        value = '${f['value_number']}${f['unit'] == null ? '' : ' ${f['unit']}'}';
+      } else {
+        value = '${f['value_text'] ?? f['value_date'] ?? f['value_datetime'] ?? ''}';
+      }
+      if (value.isEmpty) continue;
+      values.add({'name': '${f['name'] ?? 'Mező ${f['fid']}'}', 'value': value});
+    }
+    final damages = await db.query('local_damage', where: 'inspection_local_id = ? AND baseline = 0', whereArgs: [localId]);
+    final signatures = await db.query('local_signature', where: 'inspection_local_id = ?', whereArgs: [localId]);
+    final photos = await db.query('local_photo', where: 'inspection_local_id = ? AND baseline = 0', whereArgs: [localId]);
+    return {
+      'inspectionType': i['inspection_type'],
+      'localStatus': i['status'],
+      'startedAt': i['created_at'],
+      'updatedAt': i['updated_at'],
+      if (legRows.isNotEmpty) 'registrationNumber': legRows.first['registration_number'],
+      if (legRows.isNotEmpty) 'orderNo': legRows.first['order_no'],
+      'generalNote': i['general_note'],
+      'signatureWaiver': i['signature_waiver'],
+      'values': values,
+      'damages': [for (final d in damages) {'description': d['description'], 'location': d['location'], 'damageType': d['damage_type'], 'severity': d['severity']}],
+      'signatures': [for (final s in signatures) {'signerName': s['signer_name'], 'signerRole': s['signer_role'], 'signedAt': s['signed_at']}],
+      'photoCount': photos.length,
+    };
+  }
+
+  /// Törli a jegyzőkönyvet minden részével (a másolat már a szerveren van);
+  /// a saját fotó- és aláírásfájlok útvonalát adja vissza (a hívó törli őket).
+  Future<List<String>> deleteInspectionCompletely(String localId) async {
+    final db = await _db;
+    return db.transaction((txn) async {
+      final paths = <String>[
+        for (final row in await txn.query('local_photo', columns: ['local_path'], where: 'inspection_local_id = ? AND baseline = 0', whereArgs: [localId]))
+          if (row['local_path'] != null) '${row['local_path']}',
+        for (final row in await txn.query('local_signature', columns: ['local_path'], where: 'inspection_local_id = ?', whereArgs: [localId]))
+          if (row['local_path'] != null) '${row['local_path']}',
+      ];
+      for (final table in ['local_inspection_value_option', 'local_inspection_value', 'local_photo', 'local_signature', 'local_damage']) {
+        await txn.delete(table, where: 'inspection_local_id = ?', whereArgs: [localId]);
+      }
+      await txn.delete('local_inspection', where: 'local_id = ?', whereArgs: [localId]);
+      return paths;
+    });
+  }
+
+  /// Az utak, amelyeken a sor egy része legalább [olderThan] óta elakadt (a kilépés mentőgombjához).
+  Future<List<String>> legsWithStuckWork({Duration olderThan = const Duration(minutes: 30)}) async {
+    final db = await _db;
+    final since = DateTime.now().toUtc().subtract(olderThan).toIso8601String();
+    final rows = await db.rawQuery(
+        "SELECT DISTINCT leg_key FROM sync_operation WHERE state IN ('ERROR','CONFLICT') AND leg_key IS NOT NULL AND created_at <= ? AND operation_type <> ?",
+        [since, conflictOperation]);
+    return rows.map((r) => '${r['leg_key']}').toList();
+  }
+
+  /// A fuvarok, amelyeken helyi munka van (jegyzőkönyv vagy függő művelet) – a letöltés után ezek sorsát ellenőrizzük.
+  Future<List<String>> legsWithLocalWork(Iterable<String> legKeys) async {
+    final keys = legKeys.toList();
+    if (keys.isEmpty) return [];
+    final db = await _db;
+    final marks = List.filled(keys.length, '?').join(',');
+    final rows = await db.rawQuery('''
+      SELECT leg_key FROM local_inspection WHERE status NOT IN ('SYNCED','REJECTED') AND leg_key IN ($marks)
+      UNION SELECT leg_key FROM sync_operation WHERE state IN ('PENDING','ERROR','CONFLICT') AND operation_type <> ? AND leg_key IN ($marks)''',
+        [...keys, conflictOperation, ...keys]);
+    return rows.map((r) => '${r['leg_key']}').toSet().toList();
+  }
+
+  /// A sofőrnek szóló, el nem olvasott ütközés-üzenetek (a főképernyő mutatja).
+  Future<List<Map<String, dynamic>>> conflictNotices() async {
+    try {
+      return (jsonDecode(await appState(_noticesKey) ?? '[]') as List).map((e) => Map<String, dynamic>.from(e as Map)).toList();
+    } catch (_) {
+      return [];
+    }
+  }
+
+  Future<void> addConflictNotice(String legKey, String text) async {
+    final notices = (await conflictNotices()).where((n) => n['legKey'] != legKey).toList()
+      ..add({'legKey': legKey, 'text': text, 'at': DateTime.now().toUtc().toIso8601String()});
+    await setAppState(_noticesKey, jsonEncode(notices.length > 10 ? notices.sublist(notices.length - 10) : notices));
+  }
+
+  Future<void> dismissConflictNotices() => setAppState(_noticesKey, null);
+}

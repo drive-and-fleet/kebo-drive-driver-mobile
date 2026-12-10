@@ -10,7 +10,9 @@ import '../logging/app_log.dart';
 import '../models/local_models.dart';
 import '../models/models.dart';
 import '../models/trip_rules.dart';
+import 'conflict.dart';
 import 'inspection_validator.dart';
+import 'log_uploader.dart';
 import 'sync_service.dart';
 
 /// A sofőr munkái. Local-first: a lista mindig a telefonról jön; a szerverről
@@ -32,6 +34,23 @@ class WorkService extends ChangeNotifier {
 
   static const _autoInterval = Duration(minutes: 5);
   static const _minGap = Duration(minutes: 1);
+
+  /// A készülék naplója: a letöltés után (ritkítva) megy a szerverre.
+  LogUploader? logs;
+
+  /// A legutóbbi sikeres letöltés (a sofőr látja, mennyire friss a lista).
+  final ValueNotifier<DateTime?> lastRefreshAt = ValueNotifier(null);
+
+  /// Új ütközés-üzenet érkezett (a főképernyő megmutatja).
+  final ValueNotifier<int> noticeCount = ValueNotifier(0);
+
+  static const _lastRefreshKey = 'last_refresh_at';
+
+  /// Induláskor: a legutóbbi sikeres letöltés ideje a készülékről.
+  Future<void> loadState() async {
+    lastRefreshAt.value = DateTime.tryParse(await local.appState(_lastRefreshKey) ?? '');
+    if ((await local.conflictNotices()).isNotEmpty) noticeCount.value++;
+  }
 
   bool Function() _active = () => false;
   Timer? _timer;
@@ -88,8 +107,11 @@ class WorkService extends ChangeNotifier {
     final known = await local.cachedLegKeys();
     final online = await api.assigned();
     _lastRefresh = DateTime.now();
+    lastRefreshAt.value = DateTime.now().toUtc();
+    await local.setAppState(_lastRefreshKey, lastRefreshAt.value!.toIso8601String());
     await local.cacheLegs(online);
     final result = await local.reconcileAssigned({for (final leg in online) leg.legKey}, fetchedAt);
+    await _settleRevoked();
     final fresh = online.where((leg) => !known.contains(leg.legKey)).toList();
     log.info('work', 'Munkák letöltve ($why): ${online.length} út, új: ${fresh.length}, '
         'eltűnt: ${result.removed.length}${result.revoked.isEmpty ? '' : ', már nem a sofőré, de helyi munka van rajta: ${result.revoked.join(', ')}'}');
@@ -110,6 +132,65 @@ class WorkService extends ChangeNotifier {
       }
     }
     notifyListeners();
+    unawaited(logs?.maybeSend(why: 'letöltés'));
+  }
+
+  /// A munkalistából eltűnt, de a készüléken munkával maradt fuvarok: megkérdezi a
+  /// szervert, mi lett velük. Ha máshol lezárták, lemondták vagy már nem a sofőréi,
+  /// a készüléken maradt munka elutasított másolatként felmegy (semmi nem vész el),
+  /// és a sofőr érthető üzenetet kap – nem vár a végtelenségig egy ütközésre.
+  Future<void> _settleRevoked() async {
+    final revoked = (await local.cachedLegs())
+        .where((l) => l.status == 'REVOKED' && !LocalRepository.isLocalLeg(l.legKey))
+        .toList();
+    if (revoked.isEmpty) return;
+    List<Map<String, dynamic>> states;
+    try {
+      states = await api.legStates(revoked.map((l) => l.legKey).toList());
+    } catch (e) {
+      log.debug('work', 'Az eltűnt fuvarok állapota most nem kérdezhető le: $e');
+      return;
+    }
+    final withWork = (await local.legsWithLocalWork(revoked.map((l) => l.legKey))).toSet();
+    var converted = 0;
+    for (final state in states) {
+      final legKey = '${state['legKey']}';
+      final text = describeLegElsewhere(state);
+      if (text == null) continue;
+      final plate = revoked.where((l) => l.legKey == legKey).firstOrNull?.registrationNumber ?? 'Fuvar';
+      if (!withWork.contains(legKey)) {
+        await local.setAppState('leg_note:$legKey', '$plate: $text');
+        continue;
+      }
+      final message = '$plate: $text Az ezen a készüléken rögzített adatokat elmentettük az irodának, itt nincs vele teendőd.';
+      await local.convertLegToRejectedCopies(legKey, reasonCode: 'LEG_NOT_ASSIGNED', message: message);
+      await local.addConflictNotice(legKey, message);
+      log.warn('work', 'A fuvar közben máshol lezárult / már nem a sofőré, a helyi munka félretéve: $legKey (${state['state']})');
+      converted++;
+    }
+    if (converted > 0) {
+      noticeCount.value++;
+      unawaited(sync.run());
+    }
+  }
+
+  /// Új jegyzőkönyv megnyitása előtt: ha van hálózat, egy gyors kérdés a szervernek
+  /// (legfeljebb 3 mp), hogy a fuvar még a sofőré-e, és nincs-e már lezárva ez a fázis
+  /// (például a másik készüléken). [reached]: válaszolt-e a szerver.
+  Future<({bool reached, String? blocker})> checkBeforeOpen(DriverLeg leg, String phase) async {
+    if (LocalRepository.isLocalLeg(leg.legKey)) return (reached: true, blocker: null);
+    try {
+      final state = await api.legState(leg.legKey).timeout(const Duration(seconds: 3));
+      final text = describeLegElsewhere(state, phase: phase);
+      if (text != null) {
+        log.warn('work', 'Jegyzőkönyv nem nyitható: ${leg.legKey} $phase – ${state['state']}');
+        unawaited(_refreshFromServer(full: false, why: 'ütközés megnyitás előtt').then((_) {}, onError: (_) {}));
+      }
+      return (reached: true, blocker: text);
+    } catch (e) {
+      log.info('work', 'Megnyitás előtti ellenőrzés nem sikerült (offline?): ${leg.legKey} – $e');
+      return (reached: false, blocker: null);
+    }
   }
 
   Future<List<DriverLeg>> myWork({bool refreshOnline = true}) async {

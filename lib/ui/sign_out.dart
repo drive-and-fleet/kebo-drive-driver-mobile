@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 
 import '../api/http_api.dart';
+import '../local/local_repository.dart';
 import '../services/app_services.dart';
 import 'theme.dart';
 
@@ -36,15 +37,38 @@ Future<void> confirmSignOut(BuildContext context, AppServices services) async {
 }
 
 /// Igaz, ha a telefonon még fel nem töltött adat van – ilyenkor szól, és a művelet elmarad.
+/// Ha a feltöltés egy része fél óránál régebben elakadt, felkínálja a mentést: az elakadt
+/// munka elutasított másolatként felmegy az irodának (semmi nem vész el), és utána ki lehet lépni.
 Future<bool> _blockedByPending(BuildContext context, AppServices services, String what) async {
   final pending = await services.local.pendingCount();
   if (!context.mounted) return true;
   if (pending == 0) return false;
-  await showDialog<void>(
+  final stuck = await services.local.legsWithStuckWork();
+  if (!context.mounted) return true;
+  final rescue = await showDialog<bool>(
     context: context,
     builder: (ctx) => AlertDialog(
       title: const Text('Előbb szinkronizálni kell'),
-      content: Text('$pending művelet még csak ezen a készüléken van. Adatvédelmi okból addig nem lehet $what, amíg ezek nincsenek biztonságosan a szerveren.'),
+      content: Text('$pending művelet még csak ezen a készüléken van. Adatvédelmi okból addig nem lehet $what, amíg ezek nincsenek biztonságosan a szerveren.'
+          '${stuck.isEmpty ? '' : '\n\nA feltöltés egy része elakadt. A „Mentés az irodának” gombbal ez a munka elmentve felmegy az irodához '
+              '(nem lesz hivatalos jegyzőkönyv, de semmi nem vész el), és utána ki tudsz lépni. Ehhez internet kell.'}'),
+      actions: [
+        TextButton(onPressed: () => Navigator.pop(ctx, false), child: const Text('OK')),
+        if (stuck.isNotEmpty) FilledButton(onPressed: () => Navigator.pop(ctx, true), child: const Text('Mentés az irodának')),
+      ],
+    ),
+  );
+  if (rescue != true || !context.mounted) return true;
+  await services.sync.rescueStuckWork();
+  await services.logs.maybeSend(force: true, why: 'kilépés előtti mentés');
+  final left = await services.local.pendingCount();
+  if (!context.mounted) return true;
+  if (left == 0) return false;
+  await showDialog<void>(
+    context: context,
+    builder: (ctx) => AlertDialog(
+      title: const Text('Még nem ment fel minden'),
+      content: Text('$left művelet még a készüléken van (valószínűleg nincs internet). Próbáld újra, amikor van kapcsolat.'),
       actions: [TextButton(onPressed: () => Navigator.pop(ctx), child: const Text('OK'))],
     ),
   );
@@ -53,6 +77,8 @@ Future<bool> _blockedByPending(BuildContext context, AppServices services, Strin
 
 Future<void> _signOutNow(BuildContext context, AppServices services) async {
   Navigator.of(context).popUntil((route) => route.isFirst);
+  // A napló utolsó része még a kilépés előtt felmegy (a kilépés után már nincs jogosultság).
+  await services.logs.maybeSend(force: true, why: 'kijelentkezés');
   // A telefon többé nem kap értesítést és nem küld helyzetet ennek a sofőrnek.
   await services.push.signOut();
   await services.location.signOut();

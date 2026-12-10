@@ -29,6 +29,8 @@ dependencies:
   crypto: 3.0.7
   flutter_secure_storage: ^10.3.4
   package_info_plus: 10.2.1
+  # A készülék típusa és rendszere (a szerver készüléklistájához).
+  device_info_plus: 13.3.0
   # Push-értesítés (FCM), értesítések nullázása és a jelvény, helyzetmegosztás fuvar közben.
   firebase_messaging: ^16.0.0
   flutter_local_notifications: ^19.4.0

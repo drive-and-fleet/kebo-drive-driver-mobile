@@ -11,6 +11,8 @@ import '../api/http_api.dart';
 import '../local/local_repository.dart';
 import '../logging/app_log.dart';
 import '../models/local_models.dart';
+import 'conflict.dart';
+import 'log_uploader.dart';
 
 /// Ennyi sikertelen próba után a művelet elakadtnak számít: hibára áll, és
 /// az app automatikus hibajelentést küld.
@@ -50,11 +52,10 @@ class SyncWait implements Exception {
 /// szerver nem válaszolt (0), lejárt bejelentkezés (401/403), vagy a művelet
 /// egy másik útra / feltöltésre vár — ezek maguktól rendeződnek, és nem
 /// szabad miattuk hibajelentést küldeni.
-bool countsAsSyncFailure(Object error) {
-  if (error is SyncWait) return false;
-  if (error is ApiException) return error.statusCode != 0 && !error.isUnauthorized && !waitsForOtherLeg(error);
-  return true;
-}
+/// A „máshol lezárt / már nem a tiéd” ütközés sem számít: soha nem sikerülne, ezért
+/// a munka elutasított másolatként felmegy, és a sor továbbmegy (lásd [classifySyncError]).
+bool countsAsSyncFailure(Object error) =>
+    classifySyncError(error, isSyncWait: error is SyncWait) == SyncErrorKind.failure;
 
 /// A szerver stabil hibakóddal jelzi a lezárt jegyzőkönyvet; a régi szerver
 /// csak az üzenetet küldte.
@@ -116,6 +117,12 @@ class SyncService extends ChangeNotifier {
 
   /// Elakadt feltöltésnél hívódik (a hibajelentés szövegével); az AppServices köti be.
   Future<Object?> Function(String description)? onStuck;
+
+  /// A készülék naplója: egy szinkronkör után (ritkítva), ütközéskor és elakadáskor azonnal megy.
+  LogUploader? logs;
+
+  /// Ütközéskor (a fuvart máshol lezárták / már nem a sofőré): a munkalista frissül, és a sofőr üzenetet kap.
+  void Function(String legKey, String message)? onConflict;
   final List<String> _unsentReports = [];
 
   Future<void> initialize() async {
@@ -165,7 +172,12 @@ class SyncService extends ChangeNotifier {
       _running = false;
       await refreshCount();
     }
+    // Csak ha volt mit feltölteni (a hálózat amúgy is aktív volt): nem kelt külön forgalmat.
+    if (_didWork) unawaited(logs?.maybeSend(why: 'szinkron'));
+    _didWork = false;
   }
+
+  bool _didWork = false;
 
   Future<void> _pass() async {
     // A sorrend utanként kötelező (jegyzőkönyv → indítás → jegyzőkönyv →
@@ -174,7 +186,10 @@ class SyncService extends ChangeNotifier {
     // Más utak műveleteit viszont nem — azok függetlenek.
     final blocked = <String>{};
     final operations = await local.pendingOperations();
-    if (operations.isNotEmpty) log.info('sync', 'Szinkron kör: ${operations.length} függő művelet');
+    if (operations.isNotEmpty) {
+      _didWork = true;
+      log.info('sync', 'Szinkron kör: ${operations.length} függő művelet');
+    }
     for (final operation in operations) {
       final leg = operation.legKey ?? operation.entityId;
       final what = '${operation.operationType} ${operation.entityId} (út $leg, eddig ${operation.attempts} sikertelen próba)';
@@ -208,6 +223,9 @@ class SyncService extends ChangeNotifier {
           case 'CORRECT_INSPECTION':
             await _correctInspection(operation.entityId, Map<String, dynamic>.from(jsonDecode(operation.payload ?? '{}') as Map));
             break;
+          case 'UPLOAD_REJECTED_COPY':
+            await _uploadRejectedCopy(operation);
+            break;
           case 'CREATE_ORDER':
             final created = await api.createOrder(Map<String, dynamic>.from(jsonDecode(operation.payload ?? '{}') as Map));
             final realKey = '${created['legKey']}';
@@ -225,6 +243,23 @@ class SyncService extends ChangeNotifier {
         log.info('sync', 'Kész: $what');
       } catch (e, stack) {
         blocked.add(leg);
+        if (e is ApiException &&
+            operation.operationType != LocalRepositoryConflicts.conflictOperation &&
+            classifySyncError(e) == SyncErrorKind.elsewhere) {
+          // A fuvart közben máshol lezárták, vagy már nem a sofőré: ez soha nem sikerülne.
+          // A munka elutasított másolatként felmegy (semmi nem vész el), és a sor továbbmegy.
+          final cached = await local.cachedLeg(leg);
+          final text = '${cached?.registrationNumber ?? 'Fuvar'}: ${e.message} '
+              'Az ezen a készüléken rögzített adatokat elmentettük az irodának, itt nincs vele teendőd.';
+          final copies = await local.convertLegToRejectedCopies(leg, reasonCode: conflictReasonCode(e), message: text);
+          await local.addConflictNotice(leg, text);
+          log.warn('sync', 'Ütközés, a fuvar munkája félretéve ($copies másolat felküldésre vár): $what — HTTP ${e.statusCode}', e.message);
+          _again = true;
+          onConflict?.call(leg, text);
+          unawaited(logs?.maybeSend(force: true, why: 'ütközés'));
+          await refreshCount();
+          continue;
+        }
         final message = e is ApiException ? e.message : e.toString();
         final counted = countsAsSyncFailure(e);
         final failures = operation.attempts + (counted ? 1 : 0);
@@ -237,6 +272,7 @@ class SyncService extends ChangeNotifier {
         }
         await local.operationError(operation.id, message, counted: counted, stuck: stuck);
         if (stuck && failures == syncMaxFailures) {
+          unawaited(logs?.maybeSend(force: true, why: 'elakadás'));
           log.warn('sync', 'Elakadt $syncMaxFailures sikertelen próba után, automatikus hibajelentés: $what', message);
           _unsentReports.add('Automatikus hibajelentés: a feltöltés elakadt $syncMaxFailures sikertelen próba után.\n'
               'Művelet: ${operation.operationType} ${operation.entityId}\n'
@@ -321,7 +357,12 @@ class SyncService extends ChangeNotifier {
     final sourceId = draft.copyFromLocalId;
     if (sourceId == null) return null;
     final source = await local.inspection(sourceId);
-    if (source == null) throw StateError('A másolás forrása nem található a készüléken.');
+    if (source == null || source.status == 'REJECTED') {
+      // A forrás egy máshol lezárt fuvar félretett példánya volt: nem vár rá a végtelenségig,
+      // másolás nélkül megy fel (a kitöltött adatok így is a jegyzőkönyvben vannak).
+      log.warn('sync', 'A másolás forrása félretett vagy hiányzik ($sourceId): másolás nélkül megy fel');
+      return null;
+    }
     if (source.status != 'SYNCED' || source.serverId == null) {
       throw const SyncWait('A másolás forrása még nincs feltöltve a szerverre.');
     }
@@ -415,6 +456,72 @@ class SyncService extends ChangeNotifier {
     await api.completeInspection(serverId,
         position: await local.inspectionCompletionPosition(localId), signatureWaiver: (await local.inspection(localId))?.signatureWaiver);
     log.info('sync', 'Jegyzőkönyv lezárva a szerveren: $serverId');
+  }
+
+  /// Elutasított másolat: a készüléken maradt jegyzőkönyv (vagy függő módosítás)
+  /// olvasható tartalma és a fotói, aláírásai a szerverre, utána törlődik a készülékről.
+  /// Minden lépése megismételhető (a másolat a műveletazonosítóra idempotens).
+  Future<void> _uploadRejectedCopy(SyncOperation operation) async {
+    final legKey = operation.legKey;
+    if (legKey == null) throw StateError('Az elutasított másolathoz nincs fuvar.');
+    final meta = Map<String, dynamic>.from(jsonDecode(operation.payload ?? '{}') as Map);
+    final entity = operation.entityId;
+    final draft = await local.inspection(entity);
+    final body = draft == null ? <String, dynamic>{} : await local.rejectedCopyPayload(entity);
+    if (meta['pendingChanges'] != null) body['pendingChanges'] = meta['pendingChanges'];
+    if (meta['message'] != null) body['message'] = meta['message'];
+    final copyId = await api.createRejectedCopy(legKey, {
+      'deviceOperationId': 'rej-$entity',
+      if (draft != null) 'inspectionType': draft.inspectionType,
+      'reasonCode': '${meta['reasonCode'] ?? 'LEG_NOT_ASSIGNED'}',
+      'payload': body,
+      if (draft != null) 'localCompletedAt': draft.updatedAt.toUtc().toIso8601String(),
+    });
+    final media = <Map<String, dynamic>>[];
+    if (draft != null) {
+      for (final photo in (await local.photos(entity)).where((x) => !x.baseline && x.localPath != null)) {
+        final file = File(photo.localPath!);
+        if (!await file.exists()) continue;
+        final contentType = p.extension(file.path).toLowerCase() == '.png' ? 'image/png' : 'image/jpeg';
+        final presign = await api.presignRejected(copyId, p.basename(file.path), contentType);
+        await api.uploadToPresignedUrl('${presign['uploadUrl']}', file, contentType);
+        media.add({
+          'kind': photo.damageLocalId == null ? 'PHOTO' : 'DAMAGE',
+          'storageKey': '${presign['storageKey']}',
+          'photoType': photo.photoType,
+          'capturedAt': photo.capturedAt.toUtc().toIso8601String(),
+        });
+      }
+      for (final signature in await local.signatures(entity)) {
+        final file = File(signature.localPath);
+        if (!await file.exists()) continue;
+        final presign = await api.presignRejected(copyId, p.basename(file.path), 'image/png');
+        await api.uploadToPresignedUrl('${presign['uploadUrl']}', file, 'image/png');
+        media.add({'kind': 'SIGNATURE', 'storageKey': '${presign['storageKey']}', 'signerName': signature.signerName});
+      }
+    }
+    await api.completeRejected(copyId, media);
+    if (draft != null) {
+      for (final path in await local.deleteInspectionCompletely(entity)) {
+        try {
+          await File(path).delete();
+        } catch (_) {}
+      }
+    }
+    log.info('sync', 'Elutasított másolat felküldve: $copyId (fuvar $legKey, ${media.length} kép), a készülékről törölve');
+  }
+
+  /// Kilépés mentőgombja: a 30 percnél régebben elakadt munka elutasított másolatként
+  /// felmegy (semmi nem vész el), hogy a sofőr ki tudjon lépni. Visszaadja, hány fuvart érintett.
+  Future<int> rescueStuckWork() async {
+    final legs = await local.legsWithStuckWork();
+    for (final leg in legs) {
+      await local.convertLegToRejectedCopies(leg,
+          reasonCode: 'RESCUE', message: 'A sofőr a kilépéskor mentette el a készüléken elakadt munkát.');
+    }
+    log.warn('sync', 'Kilépés előtti mentés: ${legs.length} fuvar elakadt munkája elutasított másolatként felküldésre vár');
+    await run();
+    return legs.length;
   }
 
   Future<void> retry(String operationId) async {
