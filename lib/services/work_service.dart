@@ -162,9 +162,9 @@ class WorkService extends ChangeNotifier {
         await local.setAppState('leg_note:$legKey', '$plate: $text');
         continue;
       }
-      final message = '$plate: $text Az ezen a készüléken rögzített adatokat elmentettük az irodának, itt nincs vele teendőd.';
-      await local.convertLegToRejectedCopies(legKey, reasonCode: 'LEG_NOT_ASSIGNED', message: message);
-      await local.addConflictNotice(legKey, message);
+      final base = '$plate: $text';
+      final copies = await local.convertLegToRejectedCopies(legKey, reasonCode: 'LEG_NOT_ASSIGNED', message: base);
+      await local.addConflictNotice(legKey, copies > 0 ? '$base $savedForOffice' : base);
       log.warn('work', 'A fuvar közben máshol lezárult / már nem a sofőré, a helyi munka félretéve: $legKey (${state['state']})');
       converted++;
     }

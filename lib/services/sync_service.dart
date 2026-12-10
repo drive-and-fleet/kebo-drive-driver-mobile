@@ -52,6 +52,9 @@ class SyncWait implements Exception {
 /// szerver nem válaszolt (0), lejárt bejelentkezés (401/403), vagy a művelet
 /// egy másik útra / feltöltésre vár — ezek maguktól rendeződnek, és nem
 /// szabad miattuk hibajelentést küldeni.
+/// Az üzenet vége, ha a készüléken rögzített munka elutasított másolatként felment.
+const savedForOffice = 'Az ezen a készüléken rögzített adatokat elmentettük az irodának, itt nincs vele teendőd.';
+
 /// A „máshol lezárt / már nem a tiéd” ütközés sem számít: soha nem sikerülne, ezért
 /// a munka elutasított másolatként felmegy, és a sor továbbmegy (lásd [classifySyncError]).
 bool countsAsSyncFailure(Object error) =>
@@ -249,9 +252,9 @@ class SyncService extends ChangeNotifier {
           // A fuvart közben máshol lezárták, vagy már nem a sofőré: ez soha nem sikerülne.
           // A munka elutasított másolatként felmegy (semmi nem vész el), és a sor továbbmegy.
           final cached = await local.cachedLeg(leg);
-          final text = '${cached?.registrationNumber ?? 'Fuvar'}: ${e.message} '
-              'Az ezen a készüléken rögzített adatokat elmentettük az irodának, itt nincs vele teendőd.';
-          final copies = await local.convertLegToRejectedCopies(leg, reasonCode: conflictReasonCode(e), message: text);
+          final base = '${cached?.registrationNumber ?? 'Fuvar'}: ${e.message}';
+          final copies = await local.convertLegToRejectedCopies(leg, reasonCode: conflictReasonCode(e), message: base);
+          final text = copies > 0 ? '$base $savedForOffice' : base;
           await local.addConflictNotice(leg, text);
           log.warn('sync', 'Ütközés, a fuvar munkája félretéve ($copies másolat felküldésre vár): $what — HTTP ${e.statusCode}', e.message);
           _again = true;

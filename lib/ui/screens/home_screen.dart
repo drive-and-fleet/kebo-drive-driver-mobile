@@ -116,7 +116,7 @@ class _HomeScreenState extends State<HomeScreen> {
     await showDialog<void>(
       context: context,
       builder: (ctx) => AlertDialog(
-        title: const Text('Egy fuvar közben máshol változott'),
+        title: const Text('Változás a fuvaraidban'),
         content: SingleChildScrollView(
           child: Column(mainAxisSize: MainAxisSize.min, crossAxisAlignment: CrossAxisAlignment.start, children: [
             for (final n in notices) Padding(padding: const EdgeInsets.only(bottom: 10), child: Text('${n['text']}')),

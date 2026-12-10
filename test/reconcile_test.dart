@@ -285,4 +285,17 @@ void main() {
     expect(meta['kind'], 'CORRECTION');
     expect(meta['correctionReason'], 'elírtam a km-t');
   });
+
+  test('a csak megnyitott (üres) jegyzőkönyvből nem lesz érvénytelen jegyzőkönyv: egyszerűen törlődik', () async {
+    await local.cacheLegs([_leg('EMPTY', 'ASSIGNED')]);
+    final db = await LocalDatabase.instance.database;
+    final now = DateTime.now().toUtc().toIso8601String();
+    await db.insert('local_inspection', {
+      'local_id': 'em1', 'leg_key': 'EMPTY', 'form_type_id': 'f1', 'inspection_type': 'PICKUP',
+      'status': 'DRAFT', 'created_at': now, 'updated_at': now,
+    });
+    expect(await local.convertLegToRejectedCopies('EMPTY', reasonCode: 'LEG_NOT_ASSIGNED', message: 'lemondták'), 0);
+    expect(await db.query('local_inspection', where: "local_id = 'em1'"), isEmpty);
+    expect(await db.query('sync_operation', where: "leg_key = 'EMPTY'"), isEmpty);
+  });
 }

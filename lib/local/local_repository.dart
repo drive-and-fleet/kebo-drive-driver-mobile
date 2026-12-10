@@ -1579,12 +1579,32 @@ extension LocalRepositoryConflicts on LocalRepository {
         });
         count++;
       }
-      for (var i = 0; i < inspections.length; i++) {
-        final id = '${inspections[i]['local_id']}';
+      // A csak megnyitott (le nem zárt, saját fotó, aláírás, sérülés nélküli) jegyzőkönyv nem
+      // munka: egyszerűen törlődik, nem lesz belőle „érvénytelen jegyzőkönyv”.
+      final kept = <Map<String, Object?>>[];
+      for (final row in inspections) {
+        final id = '${row['local_id']}';
+        if (row['status'] == 'DRAFT' && !corrections.containsKey(id)) {
+          final own = Sqflite.firstIntValue(await txn.rawQuery('''
+            SELECT (SELECT COUNT(*) FROM local_photo WHERE inspection_local_id = ? AND baseline = 0)
+                 + (SELECT COUNT(*) FROM local_signature WHERE inspection_local_id = ?)
+                 + (SELECT COUNT(*) FROM local_damage WHERE inspection_local_id = ? AND baseline = 0)''', [id, id, id])) ?? 0;
+          if (own == 0) {
+            for (final table in ['local_inspection_value_option', 'local_inspection_value', 'local_photo', 'local_signature', 'local_damage']) {
+              await txn.delete(table, where: 'inspection_local_id = ?', whereArgs: [id]);
+            }
+            await txn.delete('local_inspection', where: 'local_id = ?', whereArgs: [id]);
+            continue;
+          }
+        }
+        kept.add(row);
+      }
+      for (var i = 0; i < kept.length; i++) {
+        final id = '${kept[i]['local_id']}';
         await txn.update('local_inspection', {'status': 'REJECTED', 'updated_at': now}, where: 'local_id = ?', whereArgs: [id]);
         await enqueue(id, i == 0, correction: corrections.containsKey(id) ? (corrections[id] ?? true) : null);
       }
-      if (inspections.isEmpty && changes.isNotEmpty) await enqueue('chg-${LocalRepository._uuid.v4()}', true);
+      if (kept.isEmpty && changes.isNotEmpty) await enqueue('chg-${LocalRepository._uuid.v4()}', true);
       await txn.update('cached_leg', {'status': 'REVOKED', 'updated_at': now}, where: 'leg_key = ?', whereArgs: [legKey]);
       return count;
     });
