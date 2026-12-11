@@ -58,8 +58,10 @@ jobs:
           } > android/key.properties
       - name: APK
         run: |
-          last=$(git describe --tags --abbrev=0 --match 'v[0-9]*' 2>/dev/null || echo v1.0.0)
-          VERSION="${last#v}"
+          # Teszt verzió = amit ez a kód élesben kapna: ha van még ki nem adott fix:/feat:, a következő
+          # verziószám; ha nincs, az élessel azonos. Így a teszt == éles → ugyanaz a kód; teszt > éles → újabb.
+          VERSION=$(bash .github/scripts/next-version.sh)
+          if [ -z "$VERSION" ]; then last=$(git describe --tags --abbrev=0 --match 'v[0-9]*' 2>/dev/null || echo v1.0.0); VERSION="${last#v}"; fi
           # A GitHub gépén a Gradle néha nem tudja letölteni a pluginokat (hálózati hiba): legfeljebb 3 próba.
           for try in 1 2 3; do
             flutter build apk --release --dart-define-from-file=config/teszt.json --build-name="$VERSION" --build-number="${{ github.run_number }}" && break
@@ -75,7 +77,7 @@ jobs:
       - name: Kiadás a „teszt” előzetes kiadásba
         run: |
           notes="Teszt app (Flotta Teszt) – a teszt rendszerhez (app-test.flottafuvar.hu). NEM a sofőröknek.
-          Ág: ${GITHUB_REF_NAME} · commit: ${GITHUB_SHA::7} · alap verzió: $VERSION · build ${{ github.run_number }}"
+          Ág: ${GITHUB_REF_NAME} · commit: ${GITHUB_SHA::7} · verzió: $VERSION · build ${{ github.run_number }}"
           gh release delete teszt --cleanup-tag -y 2>/dev/null || true
           gh release create teszt --prerelease --latest=false --target "$GITHUB_SHA" --title "Flotta Teszt (build ${{ github.run_number }})" --notes "$notes" ff-teszt.apk
           echo "APK: ${{ github.server_url }}/${{ github.repository }}/releases/download/teszt/ff-teszt.apk" >> "$GITHUB_STEP_SUMMARY"
