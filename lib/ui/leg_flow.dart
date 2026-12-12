@@ -263,7 +263,7 @@ Future<bool> releaseLeg(BuildContext context, AppServices services, DriverLeg le
       content: SingleChildScrollView(
         child: Column(mainAxisSize: MainAxisSize.min, crossAxisAlignment: CrossAxisAlignment.start, children: [
           Text('${leg.registrationNumber} · ${leg.fromPlace} → ${leg.toPlace}'
-              '${leg.plannedStart == null ? '' : '\n${shortTime(leg.plannedStart)}'}'),
+              '${leg.plannedStart == null ? '' : '\n${leg.plannedLabel}'}'),
           const SizedBox(height: 12),
           Text(
               onlyHere

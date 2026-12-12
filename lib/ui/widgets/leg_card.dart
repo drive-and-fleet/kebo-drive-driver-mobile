@@ -56,9 +56,11 @@ class LegCard extends StatelessWidget {
                 child: SyncBadge(syncState),
               ),
               const Padding(padding: EdgeInsets.symmetric(vertical: 8), child: Divider(height: 1)),
-              _AddressLine(icon: Icons.trip_origin, label: leg.fromLabel, note: leg.fromNote, address: leg.fromPlace, time: leg.plannedStart),
+              _AddressLine(icon: Icons.trip_origin, label: leg.fromLabel, note: leg.fromNote, address: leg.fromPlace, time: leg.plannedTimeTbd ? null : leg.plannedStart,
+                  timeText: leg.plannedTimeTbd ? leg.plannedLabel : null, email: leg.fromContactEmail),
               const SizedBox(height: 6),
-              _AddressLine(icon: leg.isOutbound ? Icons.hourglass_top : Icons.flag_outlined, label: leg.toStopTypeName ?? (leg.isOutbound ? 'Várakozás' : 'Leadás'), address: leg.toPlace, time: leg.plannedEnd),
+              _AddressLine(icon: leg.isOutbound ? Icons.hourglass_top : Icons.flag_outlined, label: leg.toStopTypeName ?? (leg.isOutbound ? 'Várakozás' : 'Leadás'), address: leg.toPlace,
+                  time: leg.plannedTimeTbd ? null : leg.plannedEnd, email: leg.toContactEmail),
               const SizedBox(height: 10),
               Row(children: [
                 Expanded(child: Text(
@@ -88,13 +90,17 @@ class LegCard extends StatelessWidget {
 }
 
 class _AddressLine extends StatelessWidget {
-  const _AddressLine({required this.icon, required this.label, required this.address, this.time, this.note});
+  const _AddressLine({required this.icon, required this.label, required this.address, this.time, this.note, this.timeText, this.email});
   final IconData icon;
   final String label;
   /// Kis megjegyzés a felirat után (pl. „korábban itt hagyott autó”).
   final String? note;
   final String address;
   final DateTime? time;
+  /// Az idő helyett kiírt szöveg (pl. „12.10. – időpont egyeztetés alatt”).
+  final String? timeText;
+  /// A megálló kapcsolattartójának e-mail-címe; üresen „e-mail nincs megadva”.
+  final String? email;
 
   @override
   Widget build(BuildContext context) {
@@ -106,6 +112,9 @@ class _AddressLine extends StatelessWidget {
           Text('$label: $address', style: const TextStyle(fontSize: AppText.body)),
           if (note != null) Text(note!, style: const TextStyle(fontSize: 13, color: AppColors.ink400, fontStyle: FontStyle.italic)),
           if (time != null) Text(_date(time!), style: const TextStyle(fontSize: 13, color: AppColors.ink600)),
+          if (timeText != null) Text(timeText!, style: const TextStyle(fontSize: 13, color: AppColors.signalAmber, fontWeight: FontWeight.w600)),
+          Text(email?.trim().isNotEmpty == true ? 'E-mail: ${email!.trim()}' : 'E-mail nincs megadva',
+              style: TextStyle(fontSize: 13, color: email?.trim().isNotEmpty == true ? AppColors.ink600 : AppColors.signalRed)),
         ]),
       ),
     ]);

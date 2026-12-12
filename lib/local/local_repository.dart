@@ -40,6 +40,16 @@ class LocalRepository {
     for (final row in editRows) {
       vehicleEdits['${row['ov']}'] = row;
     }
+    // Az út megállóinak adatait (kapcsolattartó, e-mail, cím) a sofőr módosította, és még nem
+    // ment fel: ennél az útnál is a telefoné nyer.
+    const stopColumns = ['from_contact_name', 'from_contact_phone', 'to_contact_name', 'to_contact_phone',
+        'from_contact_email', 'to_contact_email', 'from_address', 'to_address'];
+    final stopEdits = <String, Map<String, Object?>>{
+      for (final row in await db.rawQuery('''
+        SELECT leg.leg_key, ${stopColumns.map((c) => 'leg.$c').join(', ')} FROM sync_operation op JOIN cached_leg leg ON leg.leg_key = op.leg_key
+         WHERE op.operation_type = 'UPDATE_VEHICLE' AND op.state IN ('PENDING','RUNNING','ERROR','CONFLICT')'''))
+        '${row['leg_key']}': row,
+    };
     // A sofőr módosította a felvétel időpontját, és még nem ment fel: a telefoné nyer.
     final timeEdits = <String, Object?>{
       for (final row in await db.rawQuery('''
@@ -62,6 +72,12 @@ class LocalRepository {
           map[column] = edit[column];
         }
       }
+      final stopEdit = stopEdits[leg.legKey];
+      if (stopEdit != null) {
+        for (final column in stopColumns) {
+          map[column] = stopEdit[column];
+        }
+      }
       if (timeEdits.containsKey(leg.legKey)) map['planned_start'] = timeEdits[leg.legKey];
       batch.insert('cached_leg', map, conflictAlgorithm: ConflictAlgorithm.replace);
     }
@@ -82,7 +98,8 @@ class LocalRepository {
   /// Visszaadja, hogy volt-e változás.
   Future<bool> updateLegVehicle(String legKey,
       {String? registrationNumber, String? userEmail, String? extraEmail, String? make, String? model, String? color, String? userName, String? userPhone,
-      String? fromContactName, String? fromContactPhone, String? toContactName, String? toContactPhone}) async {
+      String? fromContactName, String? fromContactPhone, String? toContactName, String? toContactPhone,
+      String? fromContactEmail, String? toContactEmail, String? fromAddress, String? toAddress}) async {
     final db = await _db;
     return db.transaction((txn) async {
       final rows = await txn.query('cached_leg', where: 'leg_key = ?', whereArgs: [legKey], limit: 1);
@@ -131,6 +148,24 @@ class LocalRepository {
         if (value == null || text(value) == text(current[col]?.toString())) continue;
         changes[key] = text(value);
         legColumn[col] = text(value) ?? '';
+      }
+      // Az átadó és az átvevő e-mail-címe (kisbetűvel), és a két megálló címe: szintén csak ennél az útnál.
+      for (final (key, value, col) in [
+        ('fromContactEmail', fromContactEmail, 'from_contact_email'),
+        ('toContactEmail', toContactEmail, 'to_contact_email'),
+      ]) {
+        if (value == null || clean(value) == clean(current[col]?.toString())) continue;
+        changes[key] = clean(value);
+        legColumn[col] = clean(value) ?? '';
+      }
+      for (final (key, value, col) in [
+        ('fromAddress', fromAddress, 'from_address'),
+        ('toAddress', toAddress, 'to_address'),
+      ]) {
+        // A cím nem lehet üres: üresen hagyva marad a régi.
+        if (value == null || text(value) == null || text(value) == text(current[col]?.toString())) continue;
+        changes[key] = text(value);
+        legColumn[col] = text(value)!;
       }
       if (changes.isEmpty) return false;
 

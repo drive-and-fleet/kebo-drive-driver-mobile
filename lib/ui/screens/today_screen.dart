@@ -263,7 +263,7 @@ class _TripRow extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final t = leg.plannedStart?.toLocal();
-    final time = t == null ? '––:––' : _hm(t);
+    final time = t == null || leg.plannedTimeTbd ? '––:––' : _hm(t);
     final ink = withDate ? AppColors.ink600 : AppColors.ink900;
     const small = TextStyle(fontSize: 14, color: AppColors.ink600);
     return InkWell(
@@ -281,8 +281,12 @@ class _TripRow extends StatelessWidget {
           Expanded(
             child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
               Text(leg.registrationNumber, style: TextStyle(fontFamily: 'BarlowCondensed', fontSize: 20, fontWeight: FontWeight.w700, color: ink)),
+              if (leg.plannedTimeTbd)
+                const Text('Időpont egyeztetés alatt', style: TextStyle(fontSize: 13, fontWeight: FontWeight.w600, color: AppColors.signalAmber)),
               Text('Felvétel: ${leg.fromPlace}', maxLines: 1, overflow: TextOverflow.ellipsis, style: small),
+              _EmailLine(leg.fromContactEmail, who: 'átadó'),
               Text('Leadás: ${leg.toPlace}', maxLines: 1, overflow: TextOverflow.ellipsis, style: small),
+              _EmailLine(leg.toContactEmail, who: 'átvevő'),
             ]),
           ),
           const Icon(Icons.chevron_right, color: AppColors.ink400),
@@ -341,7 +345,8 @@ class _CurrentTrip extends StatelessWidget {
                       style: const TextStyle(fontFamily: 'BarlowCondensed', fontWeight: FontWeight.w700, letterSpacing: 0.8, color: Colors.white, fontSize: 16)),
                 ),
                 if (leg.plannedStart != null)
-                  Text(overdue ? shortTime(leg.plannedStart) : _hm(leg.plannedStart!), style: const TextStyle(color: Colors.white, fontWeight: FontWeight.w700, fontSize: 16)),
+                  Text(leg.plannedTimeTbd ? 'időpont egyeztetés alatt' : overdue ? shortTime(leg.plannedStart) : _hm(leg.plannedStart!),
+                      style: const TextStyle(color: Colors.white, fontWeight: FontWeight.w700, fontSize: 16)),
               ]),
             ),
             Padding(
@@ -351,9 +356,11 @@ class _CurrentTrip extends StatelessWidget {
                 if ([leg.make, leg.model].whereType<String>().isNotEmpty)
                   Text([leg.make, leg.model].whereType<String>().join(' '), style: const TextStyle(fontSize: AppText.secondary, color: AppColors.ink600)),
                 const SizedBox(height: 10),
-                _Place(icon: Icons.trip_origin, label: 'Honnan', place: leg.fromPlace, contact: [leg.fromContactName, leg.fromContactPhone].whereType<String>().join(' · ')),
+                _Place(icon: Icons.trip_origin, label: 'Honnan', place: leg.fromPlace, contact: [leg.fromContactName, leg.fromContactPhone].whereType<String>().join(' · '),
+                    email: leg.fromContactEmail, who: 'átadó'),
                 const SizedBox(height: 8),
-                _Place(icon: Icons.flag, label: 'Hova', place: leg.toPlace, contact: [leg.toContactName, leg.toContactPhone].whereType<String>().join(' · ')),
+                _Place(icon: Icons.flag, label: 'Hova', place: leg.toPlace, contact: [leg.toContactName, leg.toContactPhone].whereType<String>().join(' · '),
+                    email: leg.toContactEmail, who: 'átvevő'),
                 if (leg.isOutbound) const Padding(
                   padding: EdgeInsets.only(top: 10),
                   child: Text('Körfuvar: leadás után várd meg az autót, és vidd vissza.', style: TextStyle(fontWeight: FontWeight.w700, color: AppColors.signalAmber)),
@@ -382,11 +389,13 @@ class _CurrentTrip extends StatelessWidget {
 }
 
 class _Place extends StatelessWidget {
-  const _Place({required this.icon, required this.label, required this.place, required this.contact});
+  const _Place({required this.icon, required this.label, required this.place, required this.contact, this.email, this.who = ''});
   final IconData icon;
   final String label;
   final String place;
   final String contact;
+  final String? email;
+  final String who;
 
   @override
   Widget build(BuildContext context) => Row(crossAxisAlignment: CrossAxisAlignment.start, children: [
@@ -397,9 +406,27 @@ class _Place extends StatelessWidget {
             Text(label.toUpperCase(), style: const TextStyle(fontFamily: 'BarlowCondensed', fontWeight: FontWeight.w700, fontSize: 13, color: AppColors.ink600)),
             Text(place, style: const TextStyle(fontSize: AppText.body, fontWeight: FontWeight.w600)),
             if (contact.isNotEmpty) Text(contact, style: const TextStyle(fontSize: AppText.secondary, color: AppColors.ink600)),
+            _EmailLine(email, who: who),
           ]),
         ),
       ]);
+}
+
+/// A megálló kapcsolattartójának e-mail-címe; ha nincs, pirosan jelezve, hogy a fuvar adatlapján
+/// („Adatok módosítása”) megadható – a jegyzőkönyv erre a címre megy.
+class _EmailLine extends StatelessWidget {
+  const _EmailLine(this.email, {required this.who});
+  final String? email;
+  final String who;
+
+  @override
+  Widget build(BuildContext context) {
+    final value = email?.trim() ?? '';
+    return Text(value.isNotEmpty ? 'E-mail ($who): $value' : 'E-mail ($who) nincs megadva',
+        maxLines: 1,
+        overflow: TextOverflow.ellipsis,
+        style: TextStyle(fontSize: 13, color: value.isNotEmpty ? AppColors.ink600 : AppColors.signalRed));
+  }
 }
 
 /// „X át akarja adni neked ezt a fuvart” – egy koppintással elfogadható vagy elutasítható.

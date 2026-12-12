@@ -235,7 +235,7 @@ class _LegDetailScreenState extends State<LegDetailScreen> {
                     child: Text(_note ?? 'Ez a fuvar már nem a tiéd ezen a készüléken (máshol lezárták, lemondták vagy másnak adták). A lista frissítése után eltűnik.',
                         style: const TextStyle(color: AppColors.signalRed, fontWeight: FontWeight.w600)),
                   ),
-                _InfoCard(leg: leg),
+                _InfoCard(leg: leg, onEdit: () => _editVehicle(leg)),
                 if (leg.isOutbound || leg.isReturn) ...[
                   const SizedBox(height: 12),
                   _Banner(
@@ -331,8 +331,10 @@ class _Banner extends StatelessWidget {
 
 /// Hová és kihez: a két cím a kapcsolattartóval, az autó és a használója.
 class _InfoCard extends StatelessWidget {
-  const _InfoCard({required this.leg});
+  const _InfoCard({required this.leg, this.onEdit});
   final DriverLeg leg;
+  /// „Adatok módosítása” (pl. egy hiányzó e-mail megadása).
+  final VoidCallback? onEdit;
 
   @override
   Widget build(BuildContext context) {
@@ -343,16 +345,21 @@ class _InfoCard extends StatelessWidget {
         padding: const EdgeInsets.all(16),
         child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
           Row(children: [
-            Expanded(child: Text(leg.plannedStart == null ? 'Időpont nélkül' : shortTime(leg.plannedStart), style: const TextStyle(fontSize: 18, fontWeight: FontWeight.w700))),
+            Expanded(child: Text(leg.plannedStart == null ? 'Időpont nélkül' : leg.plannedLabel, style: const TextStyle(fontSize: 18, fontWeight: FontWeight.w700))),
             StatusPlate(leg.status, labelOverride: _status(leg.status)),
           ]),
           if (car.isNotEmpty) Padding(padding: const EdgeInsets.only(top: 4), child: Text(car, style: const TextStyle(color: AppColors.ink600))),
           const Divider(height: 24),
-          _Stop(label: 'Honnan', place: leg.fromPlace, contact: [leg.fromContactName, leg.fromContactPhone].whereType<String>().join(' · '), note: leg.fromStopNotes),
+          _Stop(label: 'Honnan', place: leg.fromPlace, contact: [leg.fromContactName, leg.fromContactPhone].whereType<String>().join(' · '), note: leg.fromStopNotes,
+              email: leg.fromContactEmail, who: 'átadó', onEdit: onEdit),
           const SizedBox(height: 12),
-          _Stop(label: 'Hova', place: leg.toPlace, contact: [leg.toContactName, leg.toContactPhone].whereType<String>().join(' · '), note: leg.toStopNotes),
-          if (user.isNotEmpty || leg.vehicleNotes != null) const Divider(height: 24),
+          _Stop(label: 'Hova', place: leg.toPlace, contact: [leg.toContactName, leg.toContactPhone].whereType<String>().join(' · '), note: leg.toStopNotes,
+              email: leg.toContactEmail, who: 'átvevő', onEdit: onEdit),
+          if (user.isNotEmpty || leg.vehicleNotes != null || (leg.vehicleUserEmail ?? '').trim().isNotEmpty || (leg.vehicleExtraEmail ?? '').trim().isNotEmpty)
+            const Divider(height: 24),
           if (user.isNotEmpty) Text('Használó: $user'),
+          if ((leg.vehicleUserEmail ?? '').trim().isNotEmpty) Text('Használó e-mail: ${leg.vehicleUserEmail!.trim()}', style: const TextStyle(color: AppColors.ink600)),
+          if ((leg.vehicleExtraEmail ?? '').trim().isNotEmpty) Text('További e-mail: ${leg.vehicleExtraEmail!.trim()}', style: const TextStyle(color: AppColors.ink600)),
           if (leg.vehicleNotes != null) Padding(padding: const EdgeInsets.only(top: 4), child: Text(leg.vehicleNotes!, style: const TextStyle(fontWeight: FontWeight.w600))),
         ]),
       ),
@@ -372,17 +379,32 @@ class _InfoCard extends StatelessWidget {
 }
 
 class _Stop extends StatelessWidget {
-  const _Stop({required this.label, required this.place, required this.contact, this.note});
+  const _Stop({required this.label, required this.place, required this.contact, this.note, this.email, this.who = '', this.onEdit});
   final String label;
   final String place;
   final String contact;
   final String? note;
+  final String? email;
+  final String who;
+  final VoidCallback? onEdit;
 
   @override
   Widget build(BuildContext context) => Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
         Text(label.toUpperCase(), style: const TextStyle(fontFamily: 'BarlowCondensed', fontWeight: FontWeight.w700, fontSize: 13, color: AppColors.ink600)),
         Text(place, style: const TextStyle(fontSize: AppText.body, fontWeight: FontWeight.w600)),
         if (contact.isNotEmpty) Text(contact),
+        if ((email ?? '').trim().isNotEmpty)
+          Text('E-mail ($who): ${email!.trim()}', style: const TextStyle(color: AppColors.ink600))
+        else
+          // Nincs cím: a jegyzőkönyv nem megy ki neki – egy koppintással megadható.
+          InkWell(
+            onTap: onEdit,
+            child: Padding(
+              padding: const EdgeInsets.symmetric(vertical: 4),
+              child: Text(onEdit == null ? 'E-mail ($who) nincs megadva' : 'E-mail ($who) nincs megadva – koppints a megadáshoz',
+                  style: const TextStyle(color: AppColors.signalRed, fontWeight: FontWeight.w600)),
+            ),
+          ),
         if (note != null && note!.trim().isNotEmpty) Text(note!, style: const TextStyle(color: AppColors.ink600)),
       ]);
 }

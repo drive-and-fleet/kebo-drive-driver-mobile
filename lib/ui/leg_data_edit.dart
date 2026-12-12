@@ -3,9 +3,11 @@ import 'package:flutter/material.dart';
 import '../logging/app_log.dart';
 import '../models/models.dart';
 import '../services/app_services.dart';
+import 'widgets/address_input.dart';
 
 /// „Adatok módosítása”: az autó (rendszám, gyártó, modell, szín), a használó, és az út két
-/// megállójának kapcsolattartója (ki adja át, ki veszi át). Előtte megerősítés. A telefonon
+/// megállójának kapcsolattartója (ki adja át, ki veszi át: név, telefon, e-mail) és címe
+/// (amíg az autó nem indult el onnan, illetve nem ért oda). Előtte megerősítés. A telefonon
 /// azonnal érvényes, a szinkron viszi fel; minden változás naplózva, az iroda a fuvar
 /// oldalán egy helyen látja. Igazat ad, ha változott valami.
 Future<bool> editLegData(BuildContext context, AppServices services, DriverLeg leg) async {
@@ -13,7 +15,7 @@ Future<bool> editLegData(BuildContext context, AppServices services, DriverLeg l
     context: context,
     builder: (dialogContext) => AlertDialog(
       title: const Text('Adatok módosítása'),
-      content: Text('Biztosan módosítani szeretnéd a fuvar adatait (${leg.startsMidRoute ? '' : 'rendszám, autó, '}használó, kapcsolattartó)? '
+      content: Text('Biztosan módosítani szeretnéd a fuvar adatait (${leg.startsMidRoute ? '' : 'rendszám, autó, '}használó, kapcsolattartó, e-mail, cím)? '
           'Minden módosítás naplózva van, az iroda látja.'),
       actions: [
         TextButton(onPressed: () => Navigator.pop(dialogContext, false), child: const Text('Mégse')),
@@ -32,6 +34,10 @@ Future<bool> editLegData(BuildContext context, AppServices services, DriverLeg l
     'fromContactPhone': TextEditingController(text: leg.fromContactPhone ?? ''),
     'toContactName': TextEditingController(text: leg.toContactName ?? ''),
     'toContactPhone': TextEditingController(text: leg.toContactPhone ?? ''),
+    'fromContactEmail': TextEditingController(text: leg.fromContactEmail ?? ''),
+    'toContactEmail': TextEditingController(text: leg.toContactEmail ?? ''),
+    'fromAddress': TextEditingController(text: leg.fromAddress),
+    'toAddress': TextEditingController(text: leg.toAddress),
     'userName': TextEditingController(text: leg.vehicleUserName ?? ''),
     'userPhone': TextEditingController(text: leg.vehicleUserPhone ?? ''),
     'userEmail': TextEditingController(text: leg.vehicleUserEmail ?? ''),
@@ -43,6 +49,11 @@ Future<bool> editLegData(BuildContext context, AppServices services, DriverLeg l
   // Egy korábbi út után (pl. körfuvar visszaútja) az autó már ugyanaz: a rendszám, gyártó,
   // modell és szín itt nem módosítható (a szerver sem engedi), csak az első úton.
   final carLocked = leg.startsMidRoute;
+  // A cím ott módosítható, ahonnan az autó még nem indult el, illetve ahová még nem érkezett meg
+  // (a szerver ugyanígy dönt). Egy korábbi út végpontjából induló útnál az autó már ott van.
+  const closed = {'COMPLETED', 'COMPLETED_PENDING_SYNC', 'CANCELLED', 'FAILED', 'REVOKED'};
+  final fromAddressOpen = !leg.startsMidRoute && (leg.status == 'ASSIGNED' || leg.status == 'PLANNED');
+  final toAddressOpen = !closed.contains(leg.status);
   Widget field(String key, String label, {TextInputType? keyboard, String? Function(String?)? validator, bool upper = false, bool locked = false}) => TextFormField(
         controller: fields[key],
         readOnly: locked,
@@ -56,6 +67,10 @@ Future<bool> editLegData(BuildContext context, AppServices services, DriverLeg l
         padding: const EdgeInsets.only(top: 14, bottom: 2),
         child: Align(alignment: Alignment.centerLeft, child: Text(text, style: const TextStyle(fontWeight: FontWeight.w700))),
       );
+  String? requiredText(String? v) => v == null || v.trim().isEmpty ? 'Kötelező' : null;
+  Widget address(String key, String label, bool open) => open
+      ? AddressInput(controller: fields[key]!, label: label, suggest: services.api.suggestAddresses, validator: requiredText)
+      : field(key, label, locked: true);
   final ok = await Navigator.of(context).push<bool>(MaterialPageRoute(
     fullscreenDialog: true,
     builder: (pageContext) => Scaffold(
@@ -83,9 +98,13 @@ Future<bool> editLegData(BuildContext context, AppServices services, DriverLeg l
             section('Átadó – ${leg.fromPlace}'),
             field('fromContactName', 'Kapcsolattartó neve'),
             field('fromContactPhone', 'Kapcsolattartó telefonja', keyboard: TextInputType.phone),
+            field('fromContactEmail', 'Kapcsolattartó e-mail (ide megy a jegyzőkönyv)', keyboard: TextInputType.emailAddress, validator: email),
+            address('fromAddress', 'Felvételi cím', fromAddressOpen),
             section('Átvevő – ${leg.toPlace}'),
             field('toContactName', 'Kapcsolattartó neve'),
             field('toContactPhone', 'Kapcsolattartó telefonja', keyboard: TextInputType.phone),
+            field('toContactEmail', 'Kapcsolattartó e-mail (ide megy a jegyzőkönyv)', keyboard: TextInputType.emailAddress, validator: email),
+            address('toAddress', 'Leadási cím', toAddressOpen),
             section('Használó'),
             field('userName', 'Használó neve'),
             field('userPhone', 'Használó telefonja', keyboard: TextInputType.phone),
@@ -112,7 +131,9 @@ Future<bool> editLegData(BuildContext context, AppServices services, DriverLeg l
           userName: t('userName'), userPhone: t('userPhone'),
           userEmail: t('userEmail'), extraEmail: t('extraEmail'),
           fromContactName: t('fromContactName'), fromContactPhone: t('fromContactPhone'),
-          toContactName: t('toContactName'), toContactPhone: t('toContactPhone'));
+          toContactName: t('toContactName'), toContactPhone: t('toContactPhone'),
+          fromContactEmail: t('fromContactEmail'), toContactEmail: t('toContactEmail'),
+          fromAddress: fromAddressOpen ? t('fromAddress') : null, toAddress: toAddressOpen ? t('toAddress') : null);
       if (context.mounted) {
         ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text(changed ? 'Mentve – az iroda naplózva látja.' : 'Nem volt változás.')));
       }
