@@ -1,3 +1,6 @@
+import 'dart:async';
+import 'dart:convert';
+
 import 'package:flutter/material.dart';
 
 import '../logging/app_log.dart';
@@ -43,6 +46,11 @@ Future<bool> editLegData(BuildContext context, AppServices services, DriverLeg l
     'userEmail': TextEditingController(text: leg.vehicleUserEmail ?? ''),
     'extraEmail': TextEditingController(text: leg.vehicleExtraEmail ?? ''),
   };
+  // A gyártó és a modell választólistája: a telefonon tárolt katalógus (hálózat nélkül is).
+  final catalog = await _vehicleCatalog(services);
+  if (!context.mounted) return false;
+  final makeFocus = FocusNode();
+  final modelFocus = FocusNode();
   final form = GlobalKey<FormState>();
   String? email(String? v) =>
       v == null || v.trim().isEmpty || RegExp(r'^[^\s@]+@[^\s@]+\.[^\s@]+$').hasMatch(v.trim()) ? null : 'Érvénytelen e-mail-cím';
@@ -54,7 +62,9 @@ Future<bool> editLegData(BuildContext context, AppServices services, DriverLeg l
   const closed = {'COMPLETED', 'COMPLETED_PENDING_SYNC', 'CANCELLED', 'FAILED', 'REVOKED'};
   final fromAddressOpen = !leg.startsMidRoute && (leg.status == 'ASSIGNED' || leg.status == 'PLANNED');
   final toAddressOpen = !closed.contains(leg.status);
-  Widget field(String key, String label, {TextInputType? keyboard, String? Function(String?)? validator, bool upper = false, bool locked = false}) => TextFormField(
+  // Térköz a mezők között: a keret fölé kerülő felirat ne csússzon az előző mezőre.
+  Widget gap(Widget child) => Padding(padding: const EdgeInsets.only(top: 8, bottom: 6), child: child);
+  Widget field(String key, String label, {TextInputType? keyboard, String? Function(String?)? validator, bool upper = false, bool locked = false}) => gap(TextFormField(
         controller: fields[key],
         readOnly: locked,
         enabled: !locked,
@@ -62,14 +72,50 @@ Future<bool> editLegData(BuildContext context, AppServices services, DriverLeg l
         keyboardType: keyboard,
         textCapitalization: upper ? TextCapitalization.characters : TextCapitalization.sentences,
         validator: validator,
-      );
+      ));
+  // Legördülő lista a katalógusból, de szabadon is írható (új gyártó, modell).
+  Widget pickList(String key, String label, FocusNode focus, Iterable<String> Function() options, {bool locked = false}) {
+    if (locked) return field(key, label, locked: true);
+    return gap(RawAutocomplete<String>(
+      textEditingController: fields[key]!,
+      focusNode: focus,
+      optionsBuilder: (value) {
+        final q = value.text.trim().toLowerCase();
+        final all = options();
+        return q.isEmpty ? all : all.where((o) => o.toLowerCase().contains(q));
+      },
+      fieldViewBuilder: (_, controller, focusNode, __) => TextFormField(
+        controller: controller,
+        focusNode: focusNode,
+        decoration: InputDecoration(labelText: label, suffixIcon: const Icon(Icons.arrow_drop_down)),
+        textCapitalization: TextCapitalization.words,
+      ),
+      optionsViewBuilder: (listContext, onSelected, found) => Align(
+        alignment: Alignment.topLeft,
+        child: Material(
+          elevation: 4,
+          child: ConstrainedBox(
+            constraints: BoxConstraints(maxHeight: 280, maxWidth: MediaQuery.of(listContext).size.width - 32),
+            child: ListView(padding: EdgeInsets.zero, shrinkWrap: true, children: [
+              for (final o in found) ListTile(dense: true, title: Text(o), onTap: () => onSelected(o)),
+            ]),
+          ),
+        ),
+      ),
+    ));
+  }
+  Iterable<String> makes() => catalog.map((r) => r.make).toSet();
+  Iterable<String> models() {
+    final make = fields['make']!.text.trim().toLowerCase();
+    return catalog.where((r) => make.isEmpty || r.make.toLowerCase() == make).map((r) => r.model).where((m) => m.isNotEmpty).toSet();
+  }
   Widget section(String text) => Padding(
         padding: const EdgeInsets.only(top: 14, bottom: 2),
         child: Align(alignment: Alignment.centerLeft, child: Text(text, style: const TextStyle(fontWeight: FontWeight.w700))),
       );
   String? requiredText(String? v) => v == null || v.trim().isEmpty ? 'Kötelező' : null;
   Widget address(String key, String label, bool open) => open
-      ? AddressInput(controller: fields[key]!, label: label, suggest: services.api.suggestAddresses, validator: requiredText)
+      ? gap(AddressInput(controller: fields[key]!, label: label, suggest: services.api.suggestAddresses, validator: requiredText))
       : field(key, label, locked: true);
   final ok = await Navigator.of(context).push<bool>(MaterialPageRoute(
     fullscreenDialog: true,
@@ -92,8 +138,8 @@ Future<bool> editLegData(BuildContext context, AppServices services, DriverLeg l
                     style: TextStyle(fontSize: 13, color: Colors.black54)),
               ),
             field('plate', 'Rendszám', upper: true, locked: carLocked, validator: (v) => v == null || v.trim().isEmpty ? 'Kötelező' : null),
-            field('make', 'Gyártó', locked: carLocked),
-            field('model', 'Modell (típus)', locked: carLocked),
+            pickList('make', 'Gyártó', makeFocus, makes, locked: carLocked),
+            pickList('model', 'Modell (típus)', modelFocus, models, locked: carLocked),
             field('color', 'Szín', locked: carLocked),
             section('Átadó – ${leg.fromPlace}'),
             field('fromContactName', 'Kapcsolattartó neve'),
@@ -145,5 +191,39 @@ Future<bool> editLegData(BuildContext context, AppServices services, DriverLeg l
   for (final c in fields.values) {
     c.dispose();
   }
+  makeFocus.dispose();
+  modelFocus.dispose();
   return changed;
+}
+
+const _catalogKey = 'vehicle_models';
+
+/// A gyártó–modell katalógus: a telefonon tárolt példány azonnal (a háttérben frissül a következő
+/// alkalomra); ha még nincs, a szerverről kéri (rövid várakozással). Hiba esetén üres lista – a
+/// mezők akkor is szabadon írhatók.
+Future<List<({String make, String model})>> _vehicleCatalog(AppServices services) async {
+  List<({String make, String model})> parse(String raw) => (jsonDecode(raw) as List<dynamic>)
+      .cast<Map>()
+      .map((e) => (make: '${e['make'] ?? ''}', model: '${e['model'] ?? ''}'))
+      .toList();
+  Future<List<({String make, String model})>> fetch() async {
+    final rows = await services.api.vehicleModels();
+    await services.local.setAppState(_catalogKey, jsonEncode([for (final r in rows) {'make': r.make, 'model': r.model}]));
+    return rows;
+  }
+
+  try {
+    final cached = await services.local.appState(_catalogKey);
+    if (cached != null) {
+      unawaited(fetch().catchError((Object e) {
+        log.info('work', 'A gyártólista frissítése most nem sikerült: $e');
+        return <({String make, String model})>[];
+      }));
+      return parse(cached);
+    }
+    return await fetch().timeout(const Duration(seconds: 5));
+  } catch (e) {
+    log.info('work', 'A gyártólista nem érhető el: $e');
+    return const [];
+  }
 }

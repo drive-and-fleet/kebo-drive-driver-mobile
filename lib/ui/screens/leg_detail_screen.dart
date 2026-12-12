@@ -174,7 +174,8 @@ class _LegDetailScreenState extends State<LegDetailScreen> {
 
   /// A jobb felső menü pontjai (ha nincs egy sem, a menü nem jelenik meg).
   List<PopupMenuEntry<String>> _menuItems(DriverLeg leg) => [
-    if (const {'ASSIGNED', 'IN_PROGRESS', 'COMPLETED_PENDING_SYNC'}.contains(leg.status))
+    // Csak ha lent nincs sárga „Adatok módosítása” gomb (pl. lezárt, még fel nem töltött út).
+    if (const {'ASSIGNED', 'IN_PROGRESS', 'COMPLETED_PENDING_SYNC'}.contains(leg.status) && nextPhase(leg) == null)
       const PopupMenuItem(value: 'vehicle', child: ListTile(leading: Icon(Icons.edit), title: Text('Adatok módosítása'))),
     if (leg.status == 'ASSIGNED')
       const PopupMenuItem(value: 'time', child: ListTile(leading: Icon(Icons.schedule), title: Text('Felvétel időpontja'))),
