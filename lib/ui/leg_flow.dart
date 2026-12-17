@@ -3,6 +3,7 @@ import 'package:flutter/material.dart';
 import '../local/local_repository.dart';
 import '../logging/app_log.dart';
 import '../models/models.dart';
+import '../models/trip_rules.dart';
 import '../services/app_services.dart';
 import 'screens/inspection_editor_screen.dart';
 import 'screens/leg_detail_screen.dart';
@@ -52,7 +53,7 @@ Future<void> runPhase(BuildContext context, AppServices services, DriverLeg leg,
 /// a futó fuvar megnyitását, vagy későbbi napra tervezett útnál az időpont módosítását.
 Future<bool> _mayStart(BuildContext context, AppServices services, DriverLeg leg) async {
   final blocker = await services.work.startBlocker(leg);
-  if (blocker == null) return true;
+  if (blocker == null) return _confirmOrder(context, services, leg);
   log.info('work', 'Indítás nem engedélyezett: ${leg.legKey} – ${blocker.message}');
   if (!context.mounted) return false;
   final running = blocker.running;
@@ -83,6 +84,48 @@ Future<bool> _mayStart(BuildContext context, AppServices services, DriverLeg leg
     return await services.work.startBlocker(fresh) == null;
   }
   return false;
+}
+
+/// Sorrend figyelmeztetés: ha van korábbra tervezett, még át nem vett útja, rákérdez,
+/// hogy tényleg ezt az autót veszi-e át (így nem kerül a jegyzőkönyv rossz fuvarra).
+/// Nem tilt: szándékos sorrendcserénél a „Mégis…” gombbal továbbmehet. Naplózva.
+Future<bool> _confirmOrder(BuildContext context, AppServices services, DriverLeg leg) async {
+  final earlier = earlierWaitingLeg(await services.local.cachedLegs(), leg, DateTime.now());
+  if (earlier == null || !context.mounted) return true;
+  log.info('work', 'Sorrend figyelmeztetés: ${leg.registrationNumber} (${leg.legKey}, ${leg.plannedLabel}) indítása előtt korábbi út vár: '
+      '${earlier.registrationNumber} (${earlier.legKey}, ${earlier.plannedLabel})');
+  final action = await showDialog<String>(
+    context: context,
+    builder: (dialogContext) => AlertDialog(
+      icon: const Icon(Icons.warning_amber_rounded, color: AppColors.signalRed, size: 36),
+      title: const Text('Van korábbi fuvarod'),
+      content: Column(mainAxisSize: MainAxisSize.min, crossAxisAlignment: CrossAxisAlignment.start, children: [
+        Text(earlier.registrationNumber, style: Theme.of(dialogContext).textTheme.headlineSmall?.copyWith(fontWeight: FontWeight.w800)),
+        Text('${earlier.plannedLabel} · ${earlier.fromPlace} → ${earlier.toPlace}'),
+        const SizedBox(height: 16),
+        const Text('Most ezt indítanád:'),
+        Text(leg.registrationNumber, style: Theme.of(dialogContext).textTheme.titleLarge?.copyWith(fontWeight: FontWeight.w800)),
+        Text('${leg.plannedLabel} · ${leg.fromPlace} → ${leg.toPlace}'),
+        const SizedBox(height: 12),
+        const Text('Nézd meg az autó rendszámát: azt a fuvart indítsd, amelyik autó előtted áll.'),
+      ]),
+      actions: [
+        TextButton(onPressed: () => Navigator.pop(dialogContext, 'continue'), child: Text('Mégis a ${leg.registrationNumber}-t veszem át')),
+        FilledButton(onPressed: () => Navigator.pop(dialogContext, 'open'), child: Text('${earlier.registrationNumber} megnyitása')),
+      ],
+    ),
+  );
+  log.info('work', 'Sorrend figyelmeztetés döntés: ${switch (action) {
+    'continue' => 'mégis ${leg.registrationNumber} indul',
+    'open' => '${earlier.registrationNumber} megnyitva',
+    _ => 'bezárta, nem indított',
+  }}');
+  if (!context.mounted) return false;
+  if (action == 'open') {
+    await Navigator.of(context).push(MaterialPageRoute(builder: (_) => LegDetailScreen(services: services, legKey: earlier.legKey)));
+    return false;
+  }
+  return action == 'continue';
 }
 
 /// A felvétel időpontjának módosítása (még el nem indított útnál): nap, óra, és

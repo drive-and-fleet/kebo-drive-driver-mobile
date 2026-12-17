@@ -19,6 +19,33 @@ DriverLeg _leg(String key, String status, DateTime? start) => DriverLeg.fromJson
 void main() {
   final now = DateTime(2026, 9, 28, 9, 0);
 
+  test('sorrend figyelmeztetés: a korábbra tervezett, még át nem vett út (mai vagy lekésett)', () {
+    final aimg = _leg('aimg', 'ASSIGNED', DateTime(2026, 9, 28, 13, 30));
+    final aahk = _leg('aahk', 'ASSIGNED', DateTime(2026, 9, 28, 15, 0));
+    final lekesett = _leg('lekesett', 'ASSIGNED', DateTime(2026, 9, 27, 10));
+    expect(earlierWaitingLeg([aimg, aahk], aahk, now)?.legKey, 'aimg');
+    expect(earlierWaitingLeg([aimg, aahk], aimg, now), isNull);
+    expect(earlierWaitingLeg([aimg, aahk, lekesett], aahk, now)?.legKey, 'lekesett');
+  });
+
+  test('sorrend figyelmeztetés nincs: elindult, kész, holnapi, időpont nélküli vagy csak dátumos korábbi út', () {
+    final aahk = _leg('aahk', 'ASSIGNED', DateTime(2026, 9, 28, 15, 0));
+    expect(earlierWaitingLeg([aahk, _leg('uton', 'IN_PROGRESS', DateTime(2026, 9, 28, 8))], aahk, now), isNull);
+    expect(earlierWaitingLeg([aahk, _leg('kesz', 'COMPLETED', DateTime(2026, 9, 28, 8))], aahk, now), isNull);
+    expect(earlierWaitingLeg([aahk, _leg('nincs', 'ASSIGNED', null)], aahk, now), isNull);
+    final tbd = DriverLeg.fromJson({
+      'legKey': 'tbd', 'status': 'ASSIGNED', 'sequenceNo': 1, 'orderVehicleId': 'ov-tbd', 'registrationNumber': 'TBD-1', 'orderNo': 'FO-1',
+      'serviceOrgId': '2', 'fromAddress': 'A', 'toAddress': 'B', 'plannedStart': DateTime(2026, 9, 28).toUtc().toIso8601String(), 'plannedTimeTbd': 1,
+    });
+    expect(earlierWaitingLeg([aahk, tbd], aahk, now), isNull);
+    // Az időpont nélküli indítandó útnál nincs mihez mérni.
+    final idoNelkul = _leg('x', 'ASSIGNED', null);
+    expect(earlierWaitingLeg([idoNelkul, aahk], idoNelkul, now), isNull);
+    // Holnapi út indításakor (időpont módosítás után) a mai korábbi út figyelmeztet.
+    final holnap = _leg('holnap', 'ASSIGNED', DateTime(2026, 9, 29, 8));
+    expect(earlierWaitingLeg([holnap, aahk], holnap, now)?.legKey, 'aahk');
+  });
+
   test('későbbi napra tervezett út ma nem indítható; ma este és a lekésett igen', () {
     expect(plannedForLaterDay(DateTime(2026, 9, 30, 8), now), isTrue);
     expect(plannedForLaterDay(DateTime(2026, 9, 29, 0, 5), now), isTrue);
