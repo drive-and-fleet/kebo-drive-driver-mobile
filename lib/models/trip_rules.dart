@@ -21,6 +21,31 @@ DriverLeg? runningLeg(Iterable<DriverLeg> legs, {String? except}) {
   return null;
 }
 
+/// Mikor kezdődik az út a sorrend szempontjából: a csak dátummal megadott út
+/// („időpont egyeztetés alatt”) a nap végére számít, hogy ne előzzön meg minden mai utat.
+DateTime? _orderTime(DriverLeg leg) {
+  final t = leg.plannedStart?.toLocal();
+  if (t == null) return null;
+  return leg.plannedTimeTbd ? DateTime(t.year, t.month, t.day, 23, 59) : t;
+}
+
+/// Sorrend figyelmeztetéshez: van-e a sofőrnek a most indítandónál korábbra
+/// tervezett, még át nem vett útja (mai vagy lekésett). A legkorábbit adja; ha nincs,
+/// vagy az indítandó útnak nincs időpontja, null. (Így vehető észre, ha a listában
+/// rossz autót nyitott meg.)
+DriverLeg? earlierWaitingLeg(Iterable<DriverLeg> legs, DriverLeg starting, DateTime now) {
+  final mine = _orderTime(starting);
+  if (mine == null) return null;
+  final earlier = legs.where((l) {
+    if (l.legKey == starting.legKey || l.status != 'ASSIGNED') return false;
+    if (plannedForLaterDay(l.plannedStart, now)) return false;
+    final t = _orderTime(l);
+    return t != null && t.isBefore(mine);
+  }).toList()
+    ..sort(_byStart);
+  return earlier.isEmpty ? null : earlier.first;
+}
+
 int _byStart(DriverLeg a, DriverLeg b) {
   final x = a.plannedStart, y = b.plannedStart;
   if (x == null && y == null) return a.sequenceNo.compareTo(b.sequenceNo);

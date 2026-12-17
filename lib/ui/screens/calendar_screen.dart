@@ -190,7 +190,7 @@ class _WeekRow extends StatelessWidget {
                         Container(
                           padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 4),
                           decoration: BoxDecoration(color: AppColors.sheet000, border: Border.all(color: AppColors.ruleFirm), borderRadius: BorderRadius.zero),
-                          child: Text('${_hm(leg.plannedStart!)} ${leg.registrationNumber}', style: const TextStyle(fontWeight: FontWeight.w600)),
+                          child: Text('${leg.plannedTimeTbd ? 'egész nap' : _hm(leg.plannedStart!)} ${leg.registrationNumber}', style: const TextStyle(fontWeight: FontWeight.w600)),
                         ),
                     ]),
             ),
@@ -376,7 +376,7 @@ class _OrderGroup extends StatelessWidget {
                     child: Row(children: [
                       SizedBox(
                         width: 48,
-                        child: Text(leg.plannedStart == null ? '–' : _hm(leg.plannedStart!),
+                        child: Text(leg.plannedStart == null ? '–' : leg.plannedTimeTbd ? 'nap' : _hm(leg.plannedStart!),
                             style: const TextStyle(fontSize: AppText.body, fontWeight: FontWeight.w700)),
                       ),
                       Expanded(

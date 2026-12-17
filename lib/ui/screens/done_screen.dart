@@ -6,7 +6,6 @@ import '../../local/local_repository.dart';
 import '../../models/local_models.dart';
 import '../../models/models.dart';
 import '../../services/app_services.dart';
-import '../leg_flow.dart';
 import '../theme.dart';
 import '../widgets/sync_badge.dart';
 import 'home_screen.dart';
@@ -84,7 +83,7 @@ class _DoneScreenState extends State<DoneScreen> {
               decoration: BoxDecoration(color: AppColors.tintAmber, border: Border.all(color: AppColors.signalAmber), borderRadius: BorderRadius.zero),
               child: Text(
                 'Körfuvar: ne menj el! Várd meg az autót, és vidd vissza ide: ${back.toPlace}'
-                '${back.plannedStart == null ? '' : '\nTervezett indulás: ${shortTime(back.plannedStart)}'}',
+                '${back.plannedStart == null ? '' : '\nTervezett indulás: ${back.plannedLabel}'}',
                 style: const TextStyle(fontSize: AppText.body, fontWeight: FontWeight.w600),
               ),
             ),

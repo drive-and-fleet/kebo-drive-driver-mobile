@@ -83,6 +83,15 @@ class DriverApi {
     await _http.put('/api/v1/driver/legs/$legKey/planned-start', token: await _token(), body: payload);
   }
 
+  /// A gyártó–modell katalógus (néhány száz sor) a „Gyártó” és „Modell” választólistához.
+  Future<List<({String make, String model})>> vehicleModels() async {
+    final raw = (await _http.get('/api/v1/driver/vehicle-models', token: await _token()) as List<dynamic>).cast<Map>();
+    return raw
+        .map((e) => (make: '${e['make'] ?? ''}'.trim(), model: '${e['model'] ?? ''}'.trim()))
+        .where((r) => r.make.isNotEmpty)
+        .toList();
+  }
+
   /// Címjavaslatok gépelés közben (TomTom, Geoapify, tartalékként OpenStreetMap) – csak
   /// hálózattal. [geoapify]: volt-e Geoapify-találat (az ingyenes csomag kéri a nevét).
   Future<({List<String> labels, bool geoapify})> suggestAddresses(String query) async {

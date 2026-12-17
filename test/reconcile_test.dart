@@ -80,6 +80,21 @@ void main() {
     expect(leg.vehicleExtraEmail, 'iroda@pelda.hu');
   });
 
+  test('a megálló e-mailje és címe: csak a módosított mező megy fel, kisbetűs e-maillel, és a frissítés nem írja vissza', () async {
+    await local.cacheLegs([_leg('STOP1', 'ASSIGNED')]);
+    expect(await local.updateLegVehicle('STOP1', fromContactEmail: 'Atado@Szerviz.HU', toAddress: '  Budaörs, Ipar utca 5.  '), isTrue);
+    expect(await local.updateLegVehicle('STOP1', fromAddress: '   '), isFalse, reason: 'üres címmel a régi marad');
+
+    final ops = (await local.pendingOperations()).where((o) => o.operationType == 'UPDATE_VEHICLE' && o.legKey == 'STOP1').toList();
+    expect(ops, hasLength(1));
+    expect(jsonDecode(ops.single.payload!), {'fromContactEmail': 'atado@szerviz.hu', 'toAddress': 'Budaörs, Ipar utca 5.'});
+
+    await local.cacheLegs([_leg('STOP1', 'ASSIGNED')]);
+    final leg = (await local.cachedLeg('STOP1'))!;
+    expect(leg.fromContactEmail, 'atado@szerviz.hu');
+    expect(leg.toAddress, 'Budaörs, Ipar utca 5.');
+  });
+
   test('a telefonon felvett új fuvar: helyben látszik, nem „tűnik el”, és a szinkron után a szerver kulcsára vált', () async {
     final payload = {
       'serviceOrgId': '2', 'fleetOrgId': '5', 'registrationNumber': 'new-001',

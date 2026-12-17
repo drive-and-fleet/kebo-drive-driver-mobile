@@ -81,6 +81,10 @@ class DriverLeg {
     this.vehicleExtraEmail,
     this.locationSharing = false,
     this.formTypeId,
+    this.fromContactEmail,
+    this.toContactEmail,
+    this.plannedTimeTbd = false,
+    this.formsVersion,
   });
 
   final String? legId;
@@ -105,6 +109,17 @@ class DriverLeg {
   final String? fromContactPhone;
   final String? toContactName;
   final String? toContactPhone;
+
+  /// Az átadó (indulás) és az átvevő (érkezés) e-mail-címe: ide megy a jegyzőkönyv.
+  final String? fromContactEmail;
+  final String? toContactEmail;
+
+  /// Csak a nap ismert („időpont egyeztetés alatt”): a plannedStart a nap eleje.
+  final bool plannedTimeTbd;
+
+  /// A szolgálat jegyzőkönyv-űrlapjainak változásjele (csak a szerver listájából):
+  /// ha más, mint amit a telefon legutóbb letöltött, az űrlapot újra kell tölteni.
+  final String? formsVersion;
 
   /// Hány út tartozik ehhez a járműhöz az útvonalon. Csak a szabad fuvarok
   /// listájában jön a szervertől, a lokális cache-ben nincs eltárolva.
@@ -140,6 +155,15 @@ class DriverLeg {
   /// A megrendelés jegyzőkönyv-típusa (az iroda választja; üresen a szolgálat
   /// alapértelmezettje). Null a régi szervertől / régi gyorsítótárból.
   final String? formTypeId;
+
+  /// A felvétel ideje a sofőrnek: „12.10. 08:30”; ha csak a nap ismert: „12.10. – időpont egyeztetés alatt”.
+  String get plannedLabel {
+    final t = plannedStart?.toLocal();
+    if (t == null) return '';
+    String two(int v) => v.toString().padLeft(2, '0');
+    final day = '${two(t.month)}.${two(t.day)}.';
+    return plannedTimeTbd ? '$day – időpont egyeztetés alatt' : '$day ${two(t.hour)}:${two(t.minute)}';
+  }
 
   /// A cím a cégnévvel együtt, ahogy a sofőrnek mutatjuk.
   String get fromPlace => _place(fromCompanyName, fromAddress);
@@ -207,6 +231,10 @@ class DriverLeg {
         vehicleExtraEmail: json['vehicleExtraEmail']?.toString(),
         locationSharing: _flag(json['locationSharing']) ?? false,
         formTypeId: json['formTypeId']?.toString(),
+        fromContactEmail: json['fromContactEmail']?.toString(),
+        toContactEmail: json['toContactEmail']?.toString(),
+        plannedTimeTbd: _flag(json['plannedTimeTbd']) ?? false,
+        formsVersion: json['formsVersion']?.toString(),
       );
 
   Map<String, dynamic> toCacheMap() => {
@@ -246,6 +274,9 @@ class DriverLeg {
         'vehicle_extra_email': vehicleExtraEmail,
         'location_sharing': locationSharing ? 1 : 0,
         'form_type_id': formTypeId,
+        'from_contact_email': fromContactEmail,
+        'to_contact_email': toContactEmail,
+        'planned_time_tbd': plannedTimeTbd ? 1 : 0,
         'updated_at': DateTime.now().toUtc().toIso8601String(),
       };
 
@@ -286,6 +317,9 @@ class DriverLeg {
         vehicleExtraEmail: json['vehicle_extra_email']?.toString(),
         locationSharing: _flag(json['location_sharing']) ?? false,
         formTypeId: json['form_type_id']?.toString(),
+        fromContactEmail: json['from_contact_email']?.toString(),
+        toContactEmail: json['to_contact_email']?.toString(),
+        plannedTimeTbd: _flag(json['planned_time_tbd']) ?? false,
       );
 
   DriverLeg copyWithStatus(String newStatus) => DriverLeg(
@@ -327,6 +361,10 @@ class DriverLeg {
         vehicleExtraEmail: vehicleExtraEmail,
         locationSharing: locationSharing,
         formTypeId: formTypeId,
+        fromContactEmail: fromContactEmail,
+        toContactEmail: toContactEmail,
+        plannedTimeTbd: plannedTimeTbd,
+        formsVersion: formsVersion,
       );
 }
 

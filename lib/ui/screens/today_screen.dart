@@ -9,10 +9,10 @@ import '../leg_flow.dart';
 import '../theme.dart';
 import 'leg_detail_screen.dart';
 
-/// „Ma”: fent az a fuvar, amelyikkel a sofőr úton van – ha nincs ilyen, a mai
-/// legkorábbi, még át nem vett fuvar (a lekésett is) –, egyetlen nagy gombbal a
-/// teendőhöz; alatta a mára hátralévő többi fuvar. Későbbi napra tervezett fuvar
-/// itt nincs (az az Előjegyzésben van); ha mára nincs több, a következő látszik.
+/// „Fuvarjaim”, két füllel. „Ma” (teljes képernyő): fent az a fuvar, amelyikkel a sofőr
+/// úton van – ha nincs ilyen, a mai legkorábbi, még át nem vett fuvar (a lekésett is) –,
+/// egyetlen nagy gombbal a teendőhöz; alatta a mára hátralévő többi fuvar.
+/// „Előjegyzett”: a nem mai (későbbi napra tervezett) fuvarok, nappal.
 class TodayScreen extends StatefulWidget {
   const TodayScreen({super.key, required this.services, required this.onBrowseFree});
   final AppServices services;
@@ -22,7 +22,8 @@ class TodayScreen extends StatefulWidget {
   State<TodayScreen> createState() => TodayScreenState();
 }
 
-class TodayScreenState extends State<TodayScreen> {
+class TodayScreenState extends State<TodayScreen> with SingleTickerProviderStateMixin {
+  late final TabController _tabs = TabController(length: 2, vsync: this);
   List<DriverLeg> _legs = const [];
   Map<String, LegSyncState> _syncStates = const {};
   List<Map<String, dynamic>> _requests = const [];
@@ -42,6 +43,7 @@ class TodayScreenState extends State<TodayScreen> {
   void dispose() {
     widget.services.sync.removeListener(_reload);
     widget.services.work.removeListener(_reload);
+    _tabs.dispose();
     super.dispose();
   }
 
@@ -117,8 +119,6 @@ class TodayScreenState extends State<TodayScreen> {
     final current = today.isEmpty ? null : today.first;
     final rest = today.skip(1).toList();
     final upcoming = laterTrips(_legs, now);
-    // Két, külön görgethető rész: fent a mai fuvarok, vastag elválasztó alatt a
-    // nem mai (előjegyzett) fuvarok szürkén. Mindkettő lehúzással frissíthető.
     return Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
       // Ha a lista régen frissült (nincs hálózat), a sofőr lássa: lehet, hogy közben máshol változott.
       ValueListenableBuilder<DateTime?>(
@@ -134,53 +134,57 @@ class TodayScreenState extends State<TodayScreen> {
           );
         },
       ),
-      _SectionBand(text: 'MA (${today.length})', color: AppColors.signalGreen),
-      Expanded(
-        flex: today.isEmpty ? 2 : 5,
-        child: RefreshIndicator(
-          onRefresh: refresh,
-          child: ListView(
-            physics: const AlwaysScrollableScrollPhysics(),
-            padding: const EdgeInsets.fromLTRB(12, 12, 12, 16),
-            children: [
-              for (final request in _requests) _TransferRequest(request: request, onAnswer: (accept) => _answer(request, accept)),
-              if (_error != null) Padding(padding: const EdgeInsets.only(bottom: 12), child: Text(_error!, style: const TextStyle(color: AppColors.signalRed))),
-              if (current == null)
-                _NoToday(onBrowseFree: widget.onBrowseFree)
-              else
-                _CurrentTrip(
-                  leg: current,
-                  overdue: isOverdue(current, now),
-                  waitingCount: today.where((l) => l.status != 'IN_PROGRESS').length,
-                  syncState: _syncStates[current.legKey],
-                  busy: _busy,
-                  onOpen: () => _open(current),
-                  onAct: () => _act(current),
-                ),
-              if (rest.isNotEmpty) ...[
-                _Heading('Utána még ma (${rest.length})'),
-                // Felvételi idő szerint, tömören: ne vonja el a figyelmet a fenti kártyáról.
-                Card(
-                  margin: EdgeInsets.zero,
-                  child: Column(children: [
-                    for (var i = 0; i < rest.length; i++) ...[
-                      if (i > 0) const Divider(height: 1),
-                      _TripRow(leg: rest[i], onTap: () => _open(rest[i])),
-                    ],
-                  ]),
-                ),
-              ],
-            ],
-          ),
+      // Két fül: a „Ma” a teljes képernyőt kapja, a nem mai (előjegyzett) fuvarok a másodikon.
+      Material(
+        color: AppColors.sheet000,
+        child: TabBar(
+          controller: _tabs,
+          labelStyle: const TextStyle(fontFamily: 'BarlowCondensed', fontWeight: FontWeight.w700, letterSpacing: 0.6, fontSize: 17),
+          tabs: [
+            Tab(text: 'MA (${today.length})'),
+            Tab(text: 'ELŐJEGYZETT (${upcoming.length})'),
+          ],
         ),
       ),
-      Container(height: 5, color: AppColors.ruleFirm),
-      _SectionBand(text: 'NEM MAI – ELŐJEGYZETT FUVARJAIM (${upcoming.length})', color: AppColors.ink600),
       Expanded(
-        flex: 4,
-        child: Container(
-          color: AppColors.sheet100,
-          child: RefreshIndicator(
+        child: TabBarView(controller: _tabs, children: [
+          RefreshIndicator(
+            onRefresh: refresh,
+            child: ListView(
+              physics: const AlwaysScrollableScrollPhysics(),
+              padding: const EdgeInsets.fromLTRB(12, 12, 12, 16),
+              children: [
+                for (final request in _requests) _TransferRequest(request: request, onAnswer: (accept) => _answer(request, accept)),
+                if (_error != null) Padding(padding: const EdgeInsets.only(bottom: 12), child: Text(_error!, style: const TextStyle(color: AppColors.signalRed))),
+                if (current == null)
+                  _NoToday(onBrowseFree: widget.onBrowseFree)
+                else
+                  _CurrentTrip(
+                    leg: current,
+                    overdue: isOverdue(current, now),
+                    waitingCount: today.where((l) => l.status != 'IN_PROGRESS').length,
+                    syncState: _syncStates[current.legKey],
+                    busy: _busy,
+                    onOpen: () => _open(current),
+                    onAct: () => _act(current),
+                  ),
+                if (rest.isNotEmpty) ...[
+                  _Heading('Utána még ma (${rest.length})'),
+                  // Felvételi idő szerint, tömören: ne vonja el a figyelmet a fenti kártyáról.
+                  Card(
+                    margin: EdgeInsets.zero,
+                    child: Column(children: [
+                      for (var i = 0; i < rest.length; i++) ...[
+                        if (i > 0) const Divider(height: 1),
+                        _TripRow(leg: rest[i], onTap: () => _open(rest[i])),
+                      ],
+                    ]),
+                  ),
+                ],
+              ],
+            ),
+          ),
+          RefreshIndicator(
             onRefresh: refresh,
             child: ListView(
               physics: const AlwaysScrollableScrollPhysics(),
@@ -194,7 +198,6 @@ class TodayScreenState extends State<TodayScreen> {
                 else
                   Card(
                     margin: EdgeInsets.zero,
-                    color: AppColors.sheet050,
                     child: Column(children: [
                       for (var i = 0; i < upcoming.length; i++) ...[
                         if (i > 0) const Divider(height: 1),
@@ -205,24 +208,10 @@ class TodayScreenState extends State<TodayScreen> {
               ],
             ),
           ),
-        ),
+        ]),
       ),
     ]);
   }
-}
-
-/// A két rész fejléce: színes sáv a rész nevével.
-class _SectionBand extends StatelessWidget {
-  const _SectionBand({required this.text, required this.color});
-  final String text;
-  final Color color;
-
-  @override
-  Widget build(BuildContext context) => Container(
-        color: color,
-        padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 8),
-        child: Text(text, style: const TextStyle(fontFamily: 'BarlowCondensed', fontWeight: FontWeight.w700, letterSpacing: 0.8, color: Colors.white, fontSize: 16)),
-      );
 }
 
 /// Mára nincs fuvar: rövid jelzés és a Szabad fuvarok.
@@ -263,7 +252,7 @@ class _TripRow extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final t = leg.plannedStart?.toLocal();
-    final time = t == null ? '––:––' : _hm(t);
+    final time = t == null || leg.plannedTimeTbd ? '––:––' : _hm(t);
     final ink = withDate ? AppColors.ink600 : AppColors.ink900;
     const small = TextStyle(fontSize: 14, color: AppColors.ink600);
     return InkWell(
@@ -281,8 +270,12 @@ class _TripRow extends StatelessWidget {
           Expanded(
             child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
               Text(leg.registrationNumber, style: TextStyle(fontFamily: 'BarlowCondensed', fontSize: 20, fontWeight: FontWeight.w700, color: ink)),
+              if (leg.plannedTimeTbd)
+                const Text('Időpont egyeztetés alatt', style: TextStyle(fontSize: 13, fontWeight: FontWeight.w600, color: AppColors.signalAmber)),
               Text('Felvétel: ${leg.fromPlace}', maxLines: 1, overflow: TextOverflow.ellipsis, style: small),
+              _EmailLine(leg.fromContactEmail, who: 'átadó'),
               Text('Leadás: ${leg.toPlace}', maxLines: 1, overflow: TextOverflow.ellipsis, style: small),
+              _EmailLine(leg.toContactEmail, who: 'átvevő'),
             ]),
           ),
           const Icon(Icons.chevron_right, color: AppColors.ink400),
@@ -341,7 +334,8 @@ class _CurrentTrip extends StatelessWidget {
                       style: const TextStyle(fontFamily: 'BarlowCondensed', fontWeight: FontWeight.w700, letterSpacing: 0.8, color: Colors.white, fontSize: 16)),
                 ),
                 if (leg.plannedStart != null)
-                  Text(overdue ? shortTime(leg.plannedStart) : _hm(leg.plannedStart!), style: const TextStyle(color: Colors.white, fontWeight: FontWeight.w700, fontSize: 16)),
+                  Text(leg.plannedTimeTbd ? 'időpont egyeztetés alatt' : overdue ? shortTime(leg.plannedStart) : _hm(leg.plannedStart!),
+                      style: const TextStyle(color: Colors.white, fontWeight: FontWeight.w700, fontSize: 16)),
               ]),
             ),
             Padding(
@@ -351,9 +345,11 @@ class _CurrentTrip extends StatelessWidget {
                 if ([leg.make, leg.model].whereType<String>().isNotEmpty)
                   Text([leg.make, leg.model].whereType<String>().join(' '), style: const TextStyle(fontSize: AppText.secondary, color: AppColors.ink600)),
                 const SizedBox(height: 10),
-                _Place(icon: Icons.trip_origin, label: 'Honnan', place: leg.fromPlace, contact: [leg.fromContactName, leg.fromContactPhone].whereType<String>().join(' · ')),
+                _Place(icon: Icons.trip_origin, label: 'Honnan', place: leg.fromPlace, contact: [leg.fromContactName, leg.fromContactPhone].whereType<String>().join(' · '),
+                    email: leg.fromContactEmail, who: 'átadó'),
                 const SizedBox(height: 8),
-                _Place(icon: Icons.flag, label: 'Hova', place: leg.toPlace, contact: [leg.toContactName, leg.toContactPhone].whereType<String>().join(' · ')),
+                _Place(icon: Icons.flag, label: 'Hova', place: leg.toPlace, contact: [leg.toContactName, leg.toContactPhone].whereType<String>().join(' · '),
+                    email: leg.toContactEmail, who: 'átvevő'),
                 if (leg.isOutbound) const Padding(
                   padding: EdgeInsets.only(top: 10),
                   child: Text('Körfuvar: leadás után várd meg az autót, és vidd vissza.', style: TextStyle(fontWeight: FontWeight.w700, color: AppColors.signalAmber)),
@@ -382,11 +378,13 @@ class _CurrentTrip extends StatelessWidget {
 }
 
 class _Place extends StatelessWidget {
-  const _Place({required this.icon, required this.label, required this.place, required this.contact});
+  const _Place({required this.icon, required this.label, required this.place, required this.contact, this.email, this.who = ''});
   final IconData icon;
   final String label;
   final String place;
   final String contact;
+  final String? email;
+  final String who;
 
   @override
   Widget build(BuildContext context) => Row(crossAxisAlignment: CrossAxisAlignment.start, children: [
@@ -397,9 +395,27 @@ class _Place extends StatelessWidget {
             Text(label.toUpperCase(), style: const TextStyle(fontFamily: 'BarlowCondensed', fontWeight: FontWeight.w700, fontSize: 13, color: AppColors.ink600)),
             Text(place, style: const TextStyle(fontSize: AppText.body, fontWeight: FontWeight.w600)),
             if (contact.isNotEmpty) Text(contact, style: const TextStyle(fontSize: AppText.secondary, color: AppColors.ink600)),
+            _EmailLine(email, who: who),
           ]),
         ),
       ]);
+}
+
+/// A megálló kapcsolattartójának e-mail-címe; ha nincs, pirosan jelezve, hogy a fuvar adatlapján
+/// („Adatok módosítása”) megadható – a jegyzőkönyv erre a címre megy.
+class _EmailLine extends StatelessWidget {
+  const _EmailLine(this.email, {required this.who});
+  final String? email;
+  final String who;
+
+  @override
+  Widget build(BuildContext context) {
+    final value = email?.trim() ?? '';
+    return Text(value.isNotEmpty ? 'E-mail ($who): $value' : 'E-mail ($who) nincs megadva',
+        maxLines: 1,
+        overflow: TextOverflow.ellipsis,
+        style: TextStyle(fontSize: 13, color: value.isNotEmpty ? AppColors.ink600 : AppColors.signalRed));
+  }
 }
 
 /// „X át akarja adni neked ezt a fuvart” – egy koppintással elfogadható vagy elutasítható.

@@ -119,10 +119,20 @@ class WorkService extends ChangeNotifier {
 
     // Űrlap és másolási előzmény: kézi frissítéskor mindenhez, automatikusan
     // csak ahhoz, ami új a telefonon (vagy aminek a szolgáltatójához nincs űrlap).
+    // Ha az iroda módosította a szolgálat űrlapját (mezők, sorrend, fotók), a szerver jele
+    // (formsVersion) más lesz: akkor is újratöltjük, hogy a sofőr azonnal a beállított sorrendet lássa.
     final targets = full ? online : fresh;
-    for (final serviceId in targets.map((e) => e.serviceOrgId).toSet()) {
-      if (!full && await local.hasForms(serviceId)) continue;
+    final versions = <String, String>{
+      for (final leg in online)
+        if (leg.formsVersion != null && leg.formsVersion!.isNotEmpty) leg.serviceOrgId: leg.formsVersion!,
+    };
+    for (final serviceId in {...targets.map((e) => e.serviceOrgId), ...versions.keys}) {
+      final version = versions[serviceId];
+      final changed = version != null && version != await local.appState('forms_version:$serviceId');
+      if (!full && !changed && await local.hasForms(serviceId)) continue;
       await local.cacheForms(serviceId, await api.forms(serviceId));
+      if (version != null) await local.setAppState('forms_version:$serviceId', version);
+      if (changed) log.info('work', 'Az űrlap változott a szerveren, újratöltve: szolgálat $serviceId');
     }
     for (final leg in targets) {
       try {
@@ -235,11 +245,13 @@ class WorkService extends ChangeNotifier {
   /// Azonnal a telefonon, a szerverre a szinkron viszi (csak a módosított mezőket).
   Future<bool> updateLegVehicle(DriverLeg leg,
       {String? registrationNumber, String? userEmail, String? extraEmail, String? make, String? model, String? color, String? userName, String? userPhone,
-      String? fromContactName, String? fromContactPhone, String? toContactName, String? toContactPhone}) async {
+      String? fromContactName, String? fromContactPhone, String? toContactName, String? toContactPhone,
+      String? fromContactEmail, String? toContactEmail, String? fromAddress, String? toAddress}) async {
     final changed = await local.updateLegVehicle(leg.legKey,
         registrationNumber: registrationNumber, userEmail: userEmail, extraEmail: extraEmail,
         make: make, model: model, color: color, userName: userName, userPhone: userPhone,
-        fromContactName: fromContactName, fromContactPhone: fromContactPhone, toContactName: toContactName, toContactPhone: toContactPhone);
+        fromContactName: fromContactName, fromContactPhone: fromContactPhone, toContactName: toContactName, toContactPhone: toContactPhone,
+        fromContactEmail: fromContactEmail, toContactEmail: toContactEmail, fromAddress: fromAddress, toAddress: toAddress);
     if (changed) {
       log.info('work', 'Autó adatai módosítva a telefonon: ${leg.legKey} (szinkronra vár)');
       notifyListeners();

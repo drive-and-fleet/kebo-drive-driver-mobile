@@ -12,7 +12,7 @@ class LocalDatabase {
     final path = p.join(await getDatabasesPath(), 'fleet_driver.db');
     _db = await openDatabase(
       path,
-      version: 10,
+      version: 11,
       onConfigure: (db) async => db.execute('PRAGMA foreign_keys = ON'),
       onCreate: _create,
       onUpgrade: _upgrade,
@@ -59,6 +59,9 @@ class LocalDatabase {
         vehicle_extra_email TEXT,
         location_sharing INTEGER NOT NULL DEFAULT 0,
         form_type_id TEXT,
+        from_contact_email TEXT,
+        to_contact_email TEXT,
+        planned_time_tbd INTEGER NOT NULL DEFAULT 0,
         updated_at TEXT NOT NULL
       )
     ''');
@@ -345,6 +348,12 @@ class LocalDatabase {
       // sikertelen, elakad és hibajelentést küld.
       await db.rawUpdate("UPDATE sync_operation SET attempts=0 WHERE state IN ('PENDING','RUNNING','ERROR')");
       await db.rawUpdate("UPDATE sync_operation SET state='PENDING', attempts=2 WHERE state='CONFLICT'");
+    }
+    if (oldVersion < 11) {
+      // Az átadó és az átvevő e-mail-címe, és a csak dátummal megadott időpont („időpont egyeztetés alatt”).
+      await db.execute('ALTER TABLE cached_leg ADD COLUMN from_contact_email TEXT');
+      await db.execute('ALTER TABLE cached_leg ADD COLUMN to_contact_email TEXT');
+      await db.execute('ALTER TABLE cached_leg ADD COLUMN planned_time_tbd INTEGER NOT NULL DEFAULT 0');
     }
   }
 
